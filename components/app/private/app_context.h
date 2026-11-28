@@ -43,6 +43,11 @@ typedef struct {
     } data;
 } app_request_t;
 
+typedef struct {
+    bool ready;
+    const char *message;
+} app_startup_status_t;
+
 typedef struct app_context{
     /* FreeRTOS Task */
     StaticTask_t task_buffer;
@@ -65,9 +70,9 @@ typedef struct app_context{
     board_battery_handle_t battery;
     ota_manager_handle_t ota;
     // Startup status
-    bool battery_ready;
-    bool network_ready;
-    bool ota_ready;
+    app_startup_status_t battery_status;
+    app_startup_status_t network_status;
+    app_startup_status_t ota_status;
     
     bool critical_error;
 } app_context_t;

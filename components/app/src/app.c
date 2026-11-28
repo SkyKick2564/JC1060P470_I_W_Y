@@ -429,15 +429,21 @@ static esp_err_t app_lvgl_deinit(app_context_t *ctx)
 static void app_update_startup_progress(app_context_t *ctx)
 {
     int progress = 0;
-
-    if (ctx->battery_ready) 
+    const char *message = "Initializing components...";
+    if (ctx->battery_status.ready){
         progress += 50;
-    if (ctx->network_ready) 
+        message = ctx->battery_status.message;
+    }
+    if (ctx->network_status.ready){
         progress += 30;
-    if (ctx->ota_ready) 
+        message = ctx->network_status.message;
+    } 
+    if (ctx->ota_status.ready){
         progress += 20;
-
-    init_screen_update_progress(progress, "Initializing components...");
+        message = ctx->ota_status.message;
+    }
+        
+    init_screen_update_progress(progress, message);
 }
 
 static esp_err_t app_startup(app_context_t *ctx)
@@ -496,7 +502,8 @@ static esp_err_t app_startup(app_context_t *ctx)
         return err;
     } 
     ESP_LOGI(TAG, "Network Manager started");
-    ctx->network_ready = true;
+    ctx->network_status.ready = true;
+    ctx->network_status.message = "Network Manager started";
     app_update_startup_progress(ctx);
 
     ota_manager_config_t ota_config = APP_OTA_CONFIG;
@@ -520,7 +527,8 @@ static esp_err_t app_startup(app_context_t *ctx)
         return err;
     }
     ESP_LOGI(TAG, "OTA Manager initialized");
-    ctx->ota_ready = true;
+    ctx->ota_status.ready = true;
+    ctx->ota_status.message = "OTA Manager initialized";
     app_update_startup_progress(ctx);
 
     return ESP_OK;
