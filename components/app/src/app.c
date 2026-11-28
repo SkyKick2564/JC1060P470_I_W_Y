@@ -7,9 +7,6 @@
 
 #include "app_touch_multi.h"
 #include "actions.h"
-#include "init_screen_actions.h"
-#include "home_actions.h"
-#include "control_center_actions.h"
 
 #include "ui.h"
 
@@ -28,6 +25,9 @@
 #include "esp_heap_caps.h"
 
 static const char *TAG = "APP";
+static const char *CRITICAL_ERROR_ACTION_REQUIRED =
+    "Please restart the device. "
+    "If the problem persists, contact technical support.";
 
 static app_context_t app_context;
 static esp_err_t app_lvgl_deinit(app_context_t *ctx);
@@ -426,6 +426,106 @@ static esp_err_t app_lvgl_deinit(app_context_t *ctx)
     return ESP_OK;
 }
 
+static void app_update_startup_progress(app_context_t *ctx)
+{
+    int progress = 0;
+
+    if (ctx->battery_ready) 
+        progress += 50;
+    if (ctx->network_ready) 
+        progress += 30;
+    if (ctx->ota_ready) 
+        progress += 20;
+
+    init_screen_update_progress(progress, "Initializing components...");
+}
+
+static esp_err_t app_startup(app_context_t *ctx)
+{
+    esp_err_t err = app_lvgl_init(ctx);
+    if (err != ESP_OK) {
+        ctx->critical_error = true;
+        ESP_LOGE(TAG, "LVGL init failed: %s",
+                esp_err_to_name(err));
+        return err;
+    }
+
+    err = board_battery_init(&ctx->battery);
+    if (err != ESP_OK) {
+        ctx->critical_error = true;
+        ESP_LOGE(TAG, "Battery init failed: %s",
+                esp_err_to_name(err));
+        app_error_info_t error = {
+            .component = "board_battery",
+            .error_code = err,
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
+            .message = "Failed to initialize battery"
+        };
+        screen_critical_update_error(&error);
+        return err;
+    }
+
+    err = network_manager_init(&ctx->network);
+    if (err != ESP_OK) {
+        ctx->critical_error = true;
+        ESP_LOGE(TAG, "Network Manager init failed: %s",
+                esp_err_to_name(err));
+        app_error_info_t error = {
+            .component = "network_manager",
+            .error_code = err,
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
+            .message = "Failed to initialize Network"
+        };
+        screen_critical_update_error(&error);
+        return err;
+    }
+    ESP_LOGI(TAG, "Network Manager initialized");   
+
+    err = network_manager_start(ctx->network);
+    if (err != ESP_OK) {
+        ctx->critical_error = true;
+        ESP_LOGE(TAG, "Network Manager start failed: %s",
+                esp_err_to_name(err));
+        app_error_info_t error = {
+            .component = "network_manager",
+            .error_code = err,
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
+            .message = "Failed to start Network Manager"
+        };
+        screen_critical_update_error(&error);
+        return err;
+    } 
+    ESP_LOGI(TAG, "Network Manager started");
+    ctx->network_ready = true;
+    app_update_startup_progress(ctx);
+
+    ota_manager_config_t ota_config = APP_OTA_CONFIG;
+    ota_config.network = ctx->network;
+    ota_config.user_ctx = ctx;
+    err = ota_manager_init(
+        &ctx->ota,
+        &ota_config
+    );
+    if (err != ESP_OK) {
+        ctx->critical_error = true;
+        ESP_LOGE(TAG, "OTA Manager init failed: %s",
+                esp_err_to_name(err));
+        app_error_info_t error = {
+            .component = "ota_manager",
+            .error_code = err,
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
+            .message = "Failed to initialize OTA"
+        };
+        screen_critical_update_error(&error);
+        return err;
+    }
+    ESP_LOGI(TAG, "OTA Manager initialized");
+    ctx->ota_ready = true;
+    app_update_startup_progress(ctx);
+
+    return ESP_OK;
+}
+
 static esp_err_t app_process_request(
     app_context_t *ctx,
     const app_request_t *request)
@@ -433,61 +533,16 @@ static esp_err_t app_process_request(
     switch (request->type)
     {
     case APP_REQUEST_STARTUP:
-        esp_err_t err = app_lvgl_init(ctx);
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "LVGL init failed: %s",
-                    esp_err_to_name(err));
-            return err;
-        }
-
-        err = board_battery_init(&ctx->battery);
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "Battery init failed: %s",
-                     esp_err_to_name(err));
-            return err;
-        }
-
-        err = network_manager_init(&ctx->network);
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "Network Manager init failed: %s",
-                    esp_err_to_name(err));
-        }else{
-            ESP_LOGI(TAG, "Network Manager initialized");   
-        }
-
-        init_screen_update_progress(30,"Network Manager initialized..");
-
-        err = network_manager_start(ctx->network);
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "Network Manager start failed: %s",
-                    esp_err_to_name(err));
-        } else {
-            ESP_LOGI(TAG, "Network Manager started");
-        }
-
-        init_screen_update_progress(80,"Network Manager started..");
-
-        ota_manager_config_t ota_config = APP_OTA_CONFIG;
-        ota_config.network = ctx->network;
-        ota_config.user_ctx = ctx;
-        err = ota_manager_init(
-            &ctx->ota,
-            &ota_config
-        );
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "OTA Manager init failed; networking will continue: %s",
-                    esp_err_to_name(err));
-        } else {
-            ESP_LOGI(TAG, "OTA Manager initialized");
-        }
-
-        init_screen_update_progress(100,"OTA Manager initialized");
+        
+        esp_err_t err = app_startup(ctx);
         /*
         * Confirm a pending OTA image as soon as the board and essential UI
         * initialization have succeeded. Do not make rollback confirmation
         * depend on optional SD/media playback or later network startup.
         */
-        ota_manager_confirm_running_firmware();
+        if (err == ESP_OK && !ctx->critical_error) {
+            ota_manager_confirm_running_firmware();
+        }
 
         break;
     case APP_REQUEST_COMPONENT_READY:
@@ -513,6 +568,15 @@ static void app_main_task(void *arg)
 
     for(;;){
         if (xQueueReceive(ctx->queue, &request, portMAX_DELAY) == pdTRUE) {
+            if (ctx->critical_error) {
+                switch (request.type) {
+                case APP_REQUEST_RECOVERY:
+                case APP_REQUEST_RESTART:
+                    break;
+                default:
+                    continue;
+                }
+            }
             esp_err_t err = app_process_request(ctx, &request);
             if(err != ESP_OK){
                 ESP_LOGE(TAG, "App Task stopped due to error");

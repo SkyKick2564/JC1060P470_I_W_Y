@@ -19,10 +19,11 @@
 
 typedef enum {
     APP_REQUEST_STARTUP,
+    APP_REQUEST_RECOVERY,
+    APP_REQUEST_RESTART,
 
     APP_REQUEST_COMPONENT_READY,
     APP_REQUEST_COMPONENT_ERROR,
-
     APP_REQUEST_SHOW_SCREEN,
 
     APP_REQUEST_SHUTDOWN,
@@ -63,6 +64,12 @@ typedef struct app_context{
     network_manager_handle_t network;
     board_battery_handle_t battery;
     ota_manager_handle_t ota;
+    // Startup status
+    bool battery_ready;
+    bool network_ready;
+    bool ota_ready;
+    
+    bool critical_error;
 } app_context_t;
 
 #endif /* APP_CONTEXT_H */

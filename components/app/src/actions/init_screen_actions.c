@@ -1,5 +1,10 @@
 #include "init_screen_actions.h"
 
+#include <stddef.h>
+#include <stdint.h>
+
+#include "esp_err.h"
+
 #include "lvgl.h"
 #include "ui.h"
 #include "esp_lvgl_port.h"
@@ -30,7 +35,7 @@ void init_screen_update_progress(
 
     lv_label_set_text(
         objects.loading_txt,
-        message
+        message? message : ""
     );
 
     lvgl_port_unlock();

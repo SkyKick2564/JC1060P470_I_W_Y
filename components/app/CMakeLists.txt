@@ -42,6 +42,7 @@ idf_component_register(
         "src/actions/home_actions.c"
         "src/actions/control_center_actions.c"
         "src/actions/init_screen_actions.c"
+        "src/actions/screen_critical_action.c"
         "src/ui/ui.c"
         "src/ui/screens.c"
         "src/ui/styles.c"
