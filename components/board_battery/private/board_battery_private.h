@@ -57,7 +57,8 @@ typedef struct board_battery_context {
     /* State */
     bool initialized;
     bool stopping;
-
+    bool ready_event_posted;
+    
 } board_battery_context_t;
 
 #endif /* BOARD_BATTERY_PRIVATE_H */
