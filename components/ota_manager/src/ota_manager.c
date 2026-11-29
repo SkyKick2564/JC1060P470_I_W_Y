@@ -12,6 +12,7 @@
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
+#include "esp_event.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "esp_system.h"
@@ -22,6 +23,8 @@
 #include "freertos/task.h"
 
 static const char *TAG = "ota_manager";
+
+ESP_EVENT_DEFINE_BASE(OTA_MANAGER_EVENT);
 
 static bool ota_parse_version(const char *version, uint32_t parts[4])
 {
@@ -909,6 +912,18 @@ static void ota_manager_task(void *arg)
 
     ESP_LOGI(TAG, "OTA task started; manifest: %s",
              ctx->manifest_url);
+
+    esp_err_t err = esp_event_post(
+        OTA_MANAGER_EVENT,
+        OTA_MANAGER_EVENT_READY,
+        NULL,
+        0,
+        portMAX_DELAY
+    );
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to post OTA Ready event: %s",
+                 esp_err_to_name(err));
+    }
 
     for (;;) {
         network_status_t status = {0};

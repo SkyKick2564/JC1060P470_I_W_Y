@@ -1,4 +1,6 @@
 #include "app.h"
+#include <stdio.h>
+
 #include "app_context.h"
 #include "app_config.h"
 
@@ -497,6 +499,106 @@ static void app_battery_event_handler(
     }
 }
 
+static void app_network_event_handler(
+    void *arg,
+    esp_event_base_t event_base,
+    int32_t event_id,
+    void *event_data)
+{
+    app_context_t *ctx = (app_context_t *)arg;
+    if (ctx == NULL) {
+        return;
+    }
+    switch (event_id) {
+        case NETWORK_EVENT_STARTED:
+            app_request_t request = {
+                .type = APP_REQUEST_COMPONENT_READY,
+                .data.component_ready = {
+                    .component_id = APP_COMPONENT_NETWORK
+                }
+            };
+            if (xQueueSend(ctx->queue, &request, 0) != pdTRUE) {
+                ESP_LOGE(TAG, "Failed to send Network Ready Request");
+            }
+            break;
+        case NETWORK_EVENT_STOPPED:
+            break;
+        case NETWORK_EVENT_CONNECT_FAILED:
+            break;
+        default:
+            break;
+    }
+}
+
+static void app_ota_event_handler(
+    void *arg,
+    esp_event_base_t event_base,
+    int32_t event_id,
+    void *event_data)
+{
+    app_context_t *ctx = (app_context_t *)arg;
+    if (ctx == NULL) {
+        return;
+    }
+    switch (event_id) {
+        case OTA_MANAGER_EVENT_READY:
+            app_request_t request = {
+                .type = APP_REQUEST_COMPONENT_READY,
+                .data.component_ready = {
+                    .component_id = APP_COMPONENT_OTA
+                }
+            };
+            if (xQueueSend(ctx->queue, &request, 0) != pdTRUE) {
+                ESP_LOGE(TAG, "Failed to send OTA Ready Request");
+            }
+            break;  
+        default:
+            break;
+    }
+}
+
+static esp_err_t register_event_handler(
+    app_context_t *ctx,
+    esp_event_base_t event_base,
+    esp_event_handler_t handler
+)
+{
+    if (ctx == NULL || event_base == NULL || handler == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    char error_message[128];
+
+    ESP_LOGI(TAG, "Registering event handler: %s", event_base);
+    esp_err_t err = esp_event_handler_register(
+        event_base,
+        ESP_EVENT_ANY_ID,
+        handler,
+        ctx
+    );
+    if (err != ESP_OK) {
+        ctx->critical_error = true;
+        ESP_LOGE(TAG, "Failed to register event handler for %s: %s",
+            event_base, esp_err_to_name(err));
+        snprintf(
+            error_message,
+            sizeof(error_message),
+            "Failed to register event handler for %s: %s",
+            event_base,
+            esp_err_to_name(err)
+        );
+        app_error_info_t error = {
+            .component = "esp_event",
+            .error_code = err,
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
+            .message = error_message
+        };
+        screen_critical_update_error(&error);
+        return err;
+    }
+    return ESP_OK;
+}
+
 static esp_err_t app_startup(app_context_t *ctx)
 {
     esp_err_t err = app_lvgl_init(ctx);
@@ -507,24 +609,12 @@ static esp_err_t app_startup(app_context_t *ctx)
         return err;
     }
 
-    err = esp_event_handler_register(
+    err = register_event_handler(
+        ctx,
         BOARD_BATTERY_EVENT,
-        ESP_EVENT_ANY_ID,
-        app_battery_event_handler,
-        ctx
+        app_battery_event_handler
     );
-
     if (err != ESP_OK) {
-        ctx->critical_error = true;
-        ESP_LOGE(TAG, "Failed to register Battery Event Handler: %s",
-                esp_err_to_name(err));
-        app_error_info_t error = {
-            .component = "board_battery",
-            .error_code = err,
-            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
-            .message = "Failed to register Battery Event Handler"
-        };
-        screen_critical_update_error(&error);
         return err;
     }
 
@@ -559,6 +649,15 @@ static esp_err_t app_startup(app_context_t *ctx)
     }
     ESP_LOGI(TAG, "Network Manager initialized");   
 
+    err = register_event_handler(
+        ctx,
+        NETWORK_MANAGER_EVENT,
+        app_network_event_handler
+    );
+    if (err != ESP_OK) {
+        return err;
+    }
+
     err = network_manager_start(ctx->network);
     if (err != ESP_OK) {
         ctx->critical_error = true;
@@ -572,11 +671,16 @@ static esp_err_t app_startup(app_context_t *ctx)
         };
         screen_critical_update_error(&error);
         return err;
-    } 
-    ESP_LOGI(TAG, "Network Manager started");
-    ctx->network_status.ready = true;
-    ctx->network_status.message = "Network Manager started";
-    app_update_startup_progress(ctx);
+    }     
+
+    err = register_event_handler(
+        ctx,
+        OTA_MANAGER_EVENT,
+        app_ota_event_handler
+    );
+    if (err != ESP_OK) {
+        return err;
+    }
 
     ota_manager_config_t ota_config = APP_OTA_CONFIG;
     ota_config.network = ctx->network;
@@ -599,9 +703,6 @@ static esp_err_t app_startup(app_context_t *ctx)
         return err;
     }
     ESP_LOGI(TAG, "OTA Manager initialized");
-    ctx->ota_status.ready = true;
-    ctx->ota_status.message = "OTA Manager initialized";
-    app_update_startup_progress(ctx);
 
     return ESP_OK;
 }
@@ -630,11 +731,10 @@ static esp_err_t app_process_request(
             case APP_COMPONENT_BATTERY:
                 ctx->battery_status.ready = true;
                 ctx->battery_status.message = "Battery ready";
-                app_update_startup_progress(ctx);
                 break;
             case APP_COMPONENT_NETWORK:
                 ctx->network_status.ready = true;
-                ctx->network_status.message = "Network ready";
+                ctx->network_status.message = "Network Manager started";
                 break;
             case APP_COMPONENT_OTA:
                 ctx->ota_status.ready = true;
@@ -644,6 +744,15 @@ static esp_err_t app_process_request(
                 ESP_LOGW(TAG, "Unknown component ID");
                 break;
         }
+        if(!ctx->firmware_confirmed &&
+            ctx->network_status.ready &&
+            ctx->battery_status.ready &&
+            ctx->ota_status.ready)
+        {
+            ota_manager_confirm_running_firmware();
+            ctx->firmware_confirmed = true;
+        }
+        app_update_startup_progress(ctx);
         break;
     case APP_REQUEST_COMPONENT_ERROR:
         break;

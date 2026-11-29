@@ -83,7 +83,7 @@ typedef struct app_context{
     app_startup_status_t battery_status;
     app_startup_status_t network_status;
     app_startup_status_t ota_status;
-    
+    bool firmware_confirmed;
     bool critical_error;
 } app_context_t;
 

@@ -7,8 +7,15 @@
 
 #include "esp_err.h"
 #include "network_manager.h"
+#include "esp_event.h"
+
+ESP_EVENT_DECLARE_BASE(OTA_MANAGER_EVENT);
 
 typedef struct ota_manager_context *ota_manager_handle_t;
+
+typedef enum {
+    OTA_MANAGER_EVENT_READY,
+} ota_manager_event_t;
 
 typedef enum {
     OTA_MODE_AUTO = 0,   /* Install immediately when a newer version is found. */
