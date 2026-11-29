@@ -7,9 +7,6 @@
 #include <stdint.h>
 
 #include "periph_adc.h"
-
-#include "adc_battery_estimation.h"
-
 #include "esp_adc/adc_cali.h"
 
 #include "freertos/FreeRTOS.h"
@@ -23,6 +20,7 @@
 #define BOARD_BATTERY_TASK_PRIORITY      5
 #define BOARD_BATTERY_NVS_NAMESPACE      "board_battery"
 
+#define BOARD_BATTERY_MAX_READ_ERRORS    10
 #define BOARD_BATTERY_VOLTAGE_FILTER_SAMPLES    9
 #define BOARD_BATTERY_VOLTAGE_EMA_ALPHA         0.25f
 
@@ -40,6 +38,7 @@ typedef struct board_battery_context {
     uint8_t voltage_sample_index;
     float voltage_ema;
     bool voltage_ema_initialized;
+    uint8_t read_error_count;
 
     /* FreeRTOS */
     StaticTask_t task_buffer;
@@ -58,7 +57,7 @@ typedef struct board_battery_context {
     bool initialized;
     bool stopping;
     bool ready_event_posted;
-    
+
 } board_battery_context_t;
 
 #endif /* BOARD_BATTERY_PRIVATE_H */

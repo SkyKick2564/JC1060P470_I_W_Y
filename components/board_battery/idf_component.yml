@@ -1,2 +1,0 @@
-dependencies:
-  espressif/adc_battery_estimation: "^0.3.0"

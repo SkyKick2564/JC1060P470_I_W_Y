@@ -5,10 +5,11 @@
 #include "esp_heap_caps.h"
 
 #include "esp_board_manager.h"
-#include "periph_adc.h"
 
+#include "periph_adc.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
+#include "esp_adc/adc_oneshot.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -19,6 +20,50 @@ static const char *TAG = "board_battery";
 ESP_EVENT_DEFINE_BASE(BOARD_BATTERY_EVENT);
 
 static void board_battery_task(void *arg);
+
+static esp_err_t battery_read_voltage(
+    board_battery_context_t *ctx,
+    int *voltage_mv
+)
+{
+    if (ctx == NULL || voltage_mv == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (ctx->adc_periph == NULL ||
+        ctx->adc_periph->oneshot == NULL ||
+        ctx->adc_config == NULL ||
+        ctx->adc_cali_handle == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    int raw = 0;
+    int adc_voltage_mv = 0;
+
+    /* Read ADC raw value */
+    esp_err_t err = adc_oneshot_read(
+        ctx->adc_periph->oneshot,
+        ctx->adc_config->cfg.oneshot.channel_id,
+        &raw
+    );
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "ADC read failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    /* Convert ADC raw value to voltage (mV) */
+    err = adc_cali_raw_to_voltage(
+        ctx->adc_cali_handle,
+        raw,
+        &adc_voltage_mv
+    );
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "ADC calibration failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    /* Convert divider voltage to battery voltage */
+    *voltage_mv = (adc_voltage_mv * 168 + 50) / 100;
+    return ESP_OK;
+}
 
 static esp_err_t battery_voltage_filter(
     board_battery_context_t *ctx,
@@ -234,7 +279,78 @@ static void board_battery_task(void *arg)
     board_battery_context_t *ctx = (board_battery_context_t *)arg;
 
     while (!ctx->stopping) {
-        vTaskDelay(pdMS_TO_TICKS(5000)); /* 1 second delay */
+        int voltage_mv = 0;
+        int filtered_voltage_mv = 0;
+        /* Read battery voltage */
+        esp_err_t err = battery_read_voltage(ctx, &voltage_mv);
+        if (err != ESP_OK) {
+            ctx->read_error_count++;
+            ESP_LOGE(TAG, "ADC read failed (%u/%u): %s",
+                ctx->read_error_count,
+                BOARD_BATTERY_MAX_READ_ERRORS,
+                esp_err_to_name(err));
+             if (ctx->read_error_count >= BOARD_BATTERY_MAX_READ_ERRORS) {
+                ESP_LOGE(TAG, "Battery initialization failed");
+                err = esp_event_post(
+                    BOARD_BATTERY_EVENT,
+                    BOARD_BATTERY_EVENT_INIT_FAILED,
+                    NULL,
+                    0,
+                    portMAX_DELAY
+                );
+                if (err != ESP_OK) {
+                    ESP_LOGE(TAG, "Failed to post INIT_FAILED event: %s",
+                             esp_err_to_name(err));
+                }
+                break;
+            }
+        }else{
+            ctx->read_error_count = 0;
+            /* Apply voltage filter */
+            err = battery_voltage_filter(
+                ctx,
+                voltage_mv,
+                &filtered_voltage_mv
+            );
+            if (err == ESP_OK) {
+                ESP_LOGI(TAG, "Battery Voltage: %d mV",
+                        filtered_voltage_mv);
+                ctx->latest_data.voltage = (float)filtered_voltage_mv / 1000.0f;
+                if (!ctx->ready_event_posted){
+                    err = esp_event_post(
+                            BOARD_BATTERY_EVENT,
+                            BOARD_BATTERY_EVENT_READY,
+                            &ctx->latest_data,
+                            sizeof(ctx->latest_data),
+                            portMAX_DELAY
+                        );
+                    if (err == ESP_OK) {
+                        ctx->ready_event_posted = true;
+                        ESP_LOGI(TAG, "Battery is ready: %.3f V",
+                                ctx->latest_data.voltage);
+                    }else {
+                        ESP_LOGE(TAG, "Failed to post READY event: %s",
+                                esp_err_to_name(err));
+                    }
+                }else{
+                    err = esp_event_post(
+                            BOARD_BATTERY_EVENT,
+                            BOARD_BATTERY_EVENT_DATA_UPDATED,
+                            &ctx->latest_data,
+                            sizeof(ctx->latest_data),
+                            portMAX_DELAY
+                        );
+                    if (err != ESP_OK) {
+                        ESP_LOGE(TAG, "Failed to post battery data: %s",
+                                esp_err_to_name(err));
+                    }
+                }
+            } else if (err != ESP_ERR_NOT_FINISHED) {
+                ESP_LOGE(TAG, "Battery voltage filter failed: %s",
+                         esp_err_to_name(err));
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(500));
     }
 
     xSemaphoreGive(ctx->task_exit_sem);

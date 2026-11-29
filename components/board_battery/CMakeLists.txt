@@ -10,4 +10,6 @@ idf_component_register(
         esp_event
         freertos
         log
+    PRIV_REQUIRES
+        esp_adc
 )
