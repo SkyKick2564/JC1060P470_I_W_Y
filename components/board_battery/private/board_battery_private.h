@@ -23,6 +23,8 @@
 #define BOARD_BATTERY_MAX_READ_ERRORS    10
 #define BOARD_BATTERY_VOLTAGE_FILTER_SAMPLES    9
 #define BOARD_BATTERY_VOLTAGE_EMA_ALPHA         0.25f
+#define BOARD_BATTERY_CHARGING_TREND_COUNT      3
+#define BOARD_BATTERY_CHARGING_TREND_DEADBAND_MV 1
 
 typedef struct board_battery_context {
     /* Board Manager ADC */
@@ -39,6 +41,12 @@ typedef struct board_battery_context {
     float voltage_ema;
     bool voltage_ema_initialized;
     uint8_t read_error_count;
+
+    /* Charging Trend Detection */
+    int last_filtered_voltage_mv;
+    uint8_t charging_rise_count;
+    uint8_t charging_non_rise_count;
+    bool charging_trend_initialized;
 
     /* FreeRTOS */
     StaticTask_t task_buffer;
