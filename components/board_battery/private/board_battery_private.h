@@ -23,8 +23,16 @@
 #define BOARD_BATTERY_MAX_READ_ERRORS    10
 #define BOARD_BATTERY_VOLTAGE_FILTER_SAMPLES    9
 #define BOARD_BATTERY_VOLTAGE_EMA_ALPHA         0.25f
-#define BOARD_BATTERY_CHARGING_TREND_COUNT      3
-#define BOARD_BATTERY_CHARGING_TREND_DEADBAND_MV 1
+/*
+ * Charging state detection:
+ * - Evaluate filtered voltage every 10 seconds (20 samples at 500 ms).
+ * - Require two consecutive qualifying windows to change state.
+ * - Use separate start/stop thresholds to provide hysteresis.
+ */
+#define BOARD_BATTERY_CHARGING_TREND_WINDOW_SAMPLES 20
+#define BOARD_BATTERY_CHARGING_START_DELTA_MV       6
+#define BOARD_BATTERY_CHARGING_STOP_DELTA_MV        8
+#define BOARD_BATTERY_CHARGING_CONFIRM_WINDOWS      2
 
 typedef struct board_battery_context {
     /* Board Manager ADC */
@@ -43,10 +51,10 @@ typedef struct board_battery_context {
     uint8_t read_error_count;
 
     /* Charging Trend Detection */
-    float charging_trend_ema_mv;
-    int last_charging_trend_mv;
-    uint8_t charging_rise_count;
-    uint8_t charging_non_rise_count;
+    int charging_trend_reference_mv;
+    uint8_t charging_trend_sample_count;
+    uint8_t charging_rise_window_count;
+    uint8_t charging_fall_window_count;
     bool charging_trend_initialized;
 
     /* FreeRTOS */
