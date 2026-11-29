@@ -123,6 +123,107 @@ static esp_err_t battery_voltage_filter(
     return ESP_OK;
 }
 
+
+static float battery_voltage_to_percentage(int voltage_mv)
+{
+    typedef struct {
+        int voltage_mv;
+        float percentage;
+    } battery_level_t;
+
+    static const battery_level_t levels[] = {
+        {4200, 100.0f},
+        {4150,  95.0f},
+        {4110,  90.0f},
+        {4080,  85.0f},
+        {4020,  80.0f},
+        {3980,  75.0f},
+        {3950,  70.0f},
+        {3910,  65.0f},
+        {3870,  60.0f},
+        {3850,  55.0f},
+        {3820,  50.0f},
+        {3790,  45.0f},
+        {3770,  40.0f},
+        {3740,  35.0f},
+        {3700,  30.0f},
+        {3660,  25.0f},
+        {3610,  20.0f},
+        {3550,  15.0f},
+        {3480,  10.0f},
+        {3400,   5.0f},
+        {3000,   0.0f},
+    };
+
+    const size_t count = sizeof(levels) / sizeof(levels[0]);
+
+    if (voltage_mv >= levels[0].voltage_mv) {
+        return 100.0f;
+    }
+
+    if (voltage_mv <= levels[count - 1].voltage_mv) {
+        return 0.0f;
+    }
+
+    for (size_t i = 0; i < count - 1; i++) {
+        if (voltage_mv <= levels[i].voltage_mv &&
+            voltage_mv >= levels[i + 1].voltage_mv) {
+            float ratio =
+                (float)(voltage_mv - levels[i + 1].voltage_mv) /
+                (float)(levels[i].voltage_mv - levels[i + 1].voltage_mv);
+
+            return levels[i + 1].percentage +
+                   ratio * (levels[i].percentage -
+                            levels[i + 1].percentage);
+        }
+    }
+
+    return 0.0f;
+}
+
+static bool battery_update_charging_state(
+    board_battery_context_t *ctx,
+    int filtered_voltage_mv
+)
+{
+    if (!ctx->charging_trend_initialized) {
+        ctx->last_filtered_voltage_mv = filtered_voltage_mv;
+        ctx->charging_trend_initialized = true;
+        return false;
+    }
+
+    int delta_mv = filtered_voltage_mv - ctx->last_filtered_voltage_mv;
+    ctx->last_filtered_voltage_mv = filtered_voltage_mv;
+
+    if (delta_mv > BOARD_BATTERY_CHARGING_TREND_DEADBAND_MV) {
+        ctx->charging_rise_count++;
+        ctx->charging_non_rise_count = 0;
+    } else {
+        ctx->charging_non_rise_count++;
+        ctx->charging_rise_count = 0;
+    }
+
+    if (!ctx->latest_data.is_charging &&
+        ctx->charging_rise_count >= BOARD_BATTERY_CHARGING_TREND_COUNT) {
+        ctx->latest_data.is_charging = true;
+        ctx->charging_rise_count = 0;
+        ctx->charging_non_rise_count = 0;
+        ESP_LOGI(TAG, "Charging detected");
+        return true;
+    }
+
+    if (ctx->latest_data.is_charging &&
+        ctx->charging_non_rise_count >= BOARD_BATTERY_CHARGING_TREND_COUNT) {
+        ctx->latest_data.is_charging = false;
+        ctx->charging_rise_count = 0;
+        ctx->charging_non_rise_count = 0;
+        ESP_LOGI(TAG, "Charging stopped");
+        return true;
+    }
+
+    return false;
+}
+
 esp_err_t board_battery_init(board_battery_handle_t *handle)
 {
     if (handle == NULL) {
@@ -281,15 +382,16 @@ static void board_battery_task(void *arg)
     while (!ctx->stopping) {
         int voltage_mv = 0;
         int filtered_voltage_mv = 0;
-        /* Read battery voltage */
+
         esp_err_t err = battery_read_voltage(ctx, &voltage_mv);
         if (err != ESP_OK) {
             ctx->read_error_count++;
             ESP_LOGE(TAG, "ADC read failed (%u/%u): %s",
-                ctx->read_error_count,
-                BOARD_BATTERY_MAX_READ_ERRORS,
-                esp_err_to_name(err));
-             if (ctx->read_error_count >= BOARD_BATTERY_MAX_READ_ERRORS) {
+                     ctx->read_error_count,
+                     BOARD_BATTERY_MAX_READ_ERRORS,
+                     esp_err_to_name(err));
+
+            if (ctx->read_error_count >= BOARD_BATTERY_MAX_READ_ERRORS) {
                 ESP_LOGE(TAG, "Battery initialization failed");
                 err = esp_event_post(
                     BOARD_BATTERY_EVENT,
@@ -304,45 +406,96 @@ static void board_battery_task(void *arg)
                 }
                 break;
             }
-        }else{
+        } else {
             ctx->read_error_count = 0;
-            /* Apply voltage filter */
+
             err = battery_voltage_filter(
                 ctx,
                 voltage_mv,
                 &filtered_voltage_mv
             );
+
             if (err == ESP_OK) {
                 ESP_LOGI(TAG, "Battery Voltage: %d mV",
-                        filtered_voltage_mv);
-                ctx->latest_data.voltage = (float)filtered_voltage_mv / 1000.0f;
-                if (!ctx->ready_event_posted){
+                         filtered_voltage_mv);
+
+                ctx->latest_data.voltage =
+                    (float)filtered_voltage_mv / 1000.0f;
+
+                bool charging_changed = battery_update_charging_state(
+                    ctx,
+                    filtered_voltage_mv
+                );
+
+                float calculated_percentage =
+                    battery_voltage_to_percentage(filtered_voltage_mv);
+
+                if (!ctx->ready_event_posted) {
+                    ctx->latest_data.percentage = calculated_percentage;
+
                     err = esp_event_post(
-                            BOARD_BATTERY_EVENT,
-                            BOARD_BATTERY_EVENT_READY,
-                            &ctx->latest_data,
-                            sizeof(ctx->latest_data),
-                            portMAX_DELAY
-                        );
+                        BOARD_BATTERY_EVENT,
+                        BOARD_BATTERY_EVENT_READY,
+                        &ctx->latest_data,
+                        sizeof(ctx->latest_data),
+                        portMAX_DELAY
+                    );
+
                     if (err == ESP_OK) {
                         ctx->ready_event_posted = true;
-                        ESP_LOGI(TAG, "Battery is ready: %.3f V",
-                                ctx->latest_data.voltage);
-                    }else {
+                        ESP_LOGI(TAG,
+                                 "Battery is ready: %.3f V, %.1f%%",
+                                 ctx->latest_data.voltage,
+                                 ctx->latest_data.percentage);
+                    } else {
                         ESP_LOGE(TAG, "Failed to post READY event: %s",
-                                esp_err_to_name(err));
+                                 esp_err_to_name(err));
                     }
-                }else{
-                    err = esp_event_post(
+                } else {
+                    /*
+                     * Keep the displayed percentage monotonic:
+                     * - Discharging / not charging: it can only decrease.
+                     * - Charging: it can only increase.
+                     */
+                    if (ctx->latest_data.is_charging) {
+                        if (calculated_percentage >
+                            ctx->latest_data.percentage) {
+                            ctx->latest_data.percentage =
+                                calculated_percentage;
+                        }
+                    } else {
+                        if (calculated_percentage <
+                            ctx->latest_data.percentage) {
+                            ctx->latest_data.percentage =
+                                calculated_percentage;
+                        }
+                    }
+
+                    if (charging_changed) {
+                        err = esp_event_post(
                             BOARD_BATTERY_EVENT,
-                            BOARD_BATTERY_EVENT_DATA_UPDATED,
+                            BOARD_BATTERY_EVENT_CHARGING_CHANGED,
                             &ctx->latest_data,
                             sizeof(ctx->latest_data),
                             portMAX_DELAY
                         );
+                        if (err != ESP_OK) {
+                            ESP_LOGE(TAG,
+                                     "Failed to post CHARGING_CHANGED event: %s",
+                                     esp_err_to_name(err));
+                        }
+                    }
+
+                    err = esp_event_post(
+                        BOARD_BATTERY_EVENT,
+                        BOARD_BATTERY_EVENT_DATA_UPDATED,
+                        &ctx->latest_data,
+                        sizeof(ctx->latest_data),
+                        portMAX_DELAY
+                    );
                     if (err != ESP_OK) {
                         ESP_LOGE(TAG, "Failed to post battery data: %s",
-                                esp_err_to_name(err));
+                                 esp_err_to_name(err));
                     }
                 }
             } else if (err != ESP_ERR_NOT_FINISHED) {
@@ -350,10 +503,10 @@ static void board_battery_task(void *arg)
                          esp_err_to_name(err));
             }
         }
+
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 
     xSemaphoreGive(ctx->task_exit_sem);
     vTaskSuspend(NULL);
 }
-
