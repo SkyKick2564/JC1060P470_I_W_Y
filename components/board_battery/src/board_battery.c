@@ -155,7 +155,7 @@ static float battery_voltage_to_percentage(int voltage_mv)
         {3000,   0.0f},
     };
 
-    const size_t count = sizeof(levels) / sizeof(levels[0]);
+    const int count = sizeof(levels) / sizeof(levels[0]);
 
     if (voltage_mv >= levels[0].voltage_mv) {
         return 100.0f;
@@ -165,7 +165,7 @@ static float battery_voltage_to_percentage(int voltage_mv)
         return 0.0f;
     }
 
-    for (size_t i = 0; i < count - 1; i++) {
+    for (int i = 0; i < count - 1; i++) {
         if (voltage_mv <= levels[i].voltage_mv &&
             voltage_mv >= levels[i + 1].voltage_mv) {
             float ratio =
@@ -196,10 +196,14 @@ static bool battery_update_charging_state(
     ctx->last_filtered_voltage_mv = filtered_voltage_mv;
 
     if (delta_mv > BOARD_BATTERY_CHARGING_TREND_DEADBAND_MV) {
-        ctx->charging_rise_count++;
+        if (ctx->charging_rise_count < BOARD_BATTERY_CHARGING_TREND_COUNT) {
+            ctx->charging_rise_count++;
+        }
         ctx->charging_non_rise_count = 0;
     } else {
-        ctx->charging_non_rise_count++;
+        if (ctx->charging_non_rise_count < BOARD_BATTERY_CHARGING_TREND_COUNT) {
+            ctx->charging_non_rise_count++;
+        }
         ctx->charging_rise_count = 0;
     }
 
