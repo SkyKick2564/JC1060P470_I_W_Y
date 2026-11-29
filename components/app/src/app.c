@@ -433,35 +433,23 @@ static esp_err_t app_lvgl_deinit(app_context_t *ctx)
     return ESP_OK;
 }
 
-static void app_update_startup_progress(app_context_t *ctx,
-                                        app_component_id_t component_id)
+static void app_update_startup_progress(app_context_t *ctx)
 {
     int progress = 0;
     const char *message = "Initializing components...";
-
-    if (ctx->battery_status.ready) {
+    if (ctx->battery_status.ready){
         progress += 50;
+        message = ctx->battery_status.message;
     }
-    if (ctx->network_status.ready) {
+    if (ctx->network_status.ready){
         progress += 30;
-    }
-    if (ctx->ota_status.ready) {
+        message = ctx->network_status.message;
+    } 
+    if (ctx->ota_status.ready){
         progress += 20;
+        message = ctx->ota_status.message;
     }
-
-    switch (component_id) {
-        case APP_COMPONENT_BATTERY:
-            message = ctx->battery_status.message;
-            break;
-        case APP_COMPONENT_NETWORK:
-            message = ctx->network_status.message;
-            break;
-        case APP_COMPONENT_OTA:
-            message = ctx->ota_status.message;
-            break;
-        default:
-            break;
-    }
+        
     init_screen_update_progress(progress, message);
 }
 
@@ -726,10 +714,12 @@ static esp_err_t app_process_request(
     switch (request->type)
     {
     case APP_REQUEST_STARTUP:
+        
         esp_err_t err = app_startup(ctx);
-        if(err != ESP_OK){
+        if(err!=ESP_OK){
             return err;
         }
+
         break;
     case APP_REQUEST_COMPONENT_READY:
         switch (request->data.component_ready.component_id) {
@@ -757,8 +747,7 @@ static esp_err_t app_process_request(
             ota_manager_confirm_running_firmware();
             ctx->firmware_confirmed = true;
         }
-        app_update_startup_progress(
-            ctx, request->data.component_ready.component_id);
+        app_update_startup_progress(ctx);
         break;
     case APP_REQUEST_COMPONENT_ERROR:
         break;
