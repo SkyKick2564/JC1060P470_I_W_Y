@@ -31,10 +31,20 @@ typedef enum {
 
 } app_request_type_t;
 
+typedef enum {
+    APP_COMPONENT_BATTERY,
+    APP_COMPONENT_NETWORK,
+    APP_COMPONENT_OTA,
+} app_component_id_t;
+
 typedef struct {
     app_request_type_t type;
     union {
         struct {
+            app_component_id_t  component_id;
+        } component_ready;
+        struct {
+            app_component_id_t component_id;
             esp_err_t error;
         } component_error;
         struct {

@@ -78,6 +78,7 @@ idf_component_register(
         nvs_flash
         network_manager
         ota_manager
+        esp_event
         board_battery
         freertos
         log

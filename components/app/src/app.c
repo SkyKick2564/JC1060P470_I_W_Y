@@ -4,13 +4,18 @@
 
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_event.h"
 
 #include "app_touch_multi.h"
 #include "actions.h"
 
+#include "esp_board_manager.h"
+#include "board_battery.h"
+#include "network_manager.h"
+#include "ota_manager.h"
+
 #include "ui.h"
 
-#include "esp_board_manager.h"
 #include "esp_lvgl_port.h"
 #include "esp_lvgl_port_disp.h"
 #include "esp_lcd_mipi_dsi.h"
@@ -446,6 +451,52 @@ static void app_update_startup_progress(app_context_t *ctx)
     init_screen_update_progress(progress, message);
 }
 
+static void app_battery_event_handler(
+    void *arg,
+    esp_event_base_t event_base,
+    int32_t event_id,
+    void *event_data)
+{
+    app_context_t *ctx = (app_context_t *)arg;
+
+    if (event_data == NULL) {
+        return;
+    }
+
+    const board_battery_event_data_t *data =
+        (const board_battery_event_data_t *)event_data;
+
+    switch (event_id) {
+        case BOARD_BATTERY_EVENT_READY:
+            ESP_LOGI(TAG, "Battery ready: %.1f%%",
+                    data->percentage);
+            app_request_t request = {
+                .type = APP_REQUEST_COMPONENT_READY,
+                .data.component_ready.component_id = APP_COMPONENT_BATTERY
+            };
+
+            if (xQueueSend(ctx->queue, &request, 0) != pdTRUE) {
+                ESP_LOGE(TAG, "Failed to send Battery Ready Request");
+            }
+            break;
+        case BOARD_BATTERY_EVENT_DATA_UPDATED:
+            /* Battery data updated */
+            break;
+        case BOARD_BATTERY_EVENT_CHARGING_CHANGED:
+            if (data->is_charging) {
+                ESP_LOGI(TAG, "Battery charging started");
+            } else {
+                ESP_LOGI(TAG, "Battery charging stopped");
+            }
+            break;
+        case BOARD_BATTERY_EVENT_INIT_FAILED:
+            ESP_LOGE(TAG, "Battery initialization failed");
+            break;
+        default:
+            break;
+    }
+}
+
 static esp_err_t app_startup(app_context_t *ctx)
 {
     esp_err_t err = app_lvgl_init(ctx);
@@ -453,6 +504,27 @@ static esp_err_t app_startup(app_context_t *ctx)
         ctx->critical_error = true;
         ESP_LOGE(TAG, "LVGL init failed: %s",
                 esp_err_to_name(err));
+        return err;
+    }
+
+    err = esp_event_handler_register(
+        BOARD_BATTERY_EVENT,
+        ESP_EVENT_ANY_ID,
+        app_battery_event_handler,
+        ctx
+    );
+
+    if (err != ESP_OK) {
+        ctx->critical_error = true;
+        ESP_LOGE(TAG, "Failed to register Battery Event Handler: %s",
+                esp_err_to_name(err));
+        app_error_info_t error = {
+            .component = "board_battery",
+            .error_code = err,
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
+            .message = "Failed to register Battery Event Handler"
+        };
+        screen_critical_update_error(&error);
         return err;
     }
 
@@ -554,6 +626,24 @@ static esp_err_t app_process_request(
 
         break;
     case APP_REQUEST_COMPONENT_READY:
+        switch (request->data.component_ready.component_id) {
+            case APP_COMPONENT_BATTERY:
+                ctx->battery_status.ready = true;
+                ctx->battery_status.message = "Battery ready";
+                app_update_startup_progress(ctx);
+                break;
+            case APP_COMPONENT_NETWORK:
+                ctx->network_status.ready = true;
+                ctx->network_status.message = "Network ready";
+                break;
+            case APP_COMPONENT_OTA:
+                ctx->ota_status.ready = true;
+                ctx->ota_status.message = "OTA ready";
+                break;
+            default:
+                ESP_LOGW(TAG, "Unknown component ID");
+                break;
+        }
         break;
     case APP_REQUEST_COMPONENT_ERROR:
         break;
