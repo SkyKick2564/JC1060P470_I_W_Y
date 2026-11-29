@@ -187,13 +187,20 @@ static bool battery_update_charging_state(
 )
 {
     if (!ctx->charging_trend_initialized) {
-        ctx->last_filtered_voltage_mv = filtered_voltage_mv;
+        ctx->charging_trend_ema_mv = (float)filtered_voltage_mv;
+        ctx->last_charging_trend_mv = filtered_voltage_mv;
         ctx->charging_trend_initialized = true;
         return false;
     }
 
-    int delta_mv = filtered_voltage_mv - ctx->last_filtered_voltage_mv;
-    ctx->last_filtered_voltage_mv = filtered_voltage_mv;
+    /* A short EMA avoids waiting for the 9-sample display filter. */
+    ctx->charging_trend_ema_mv =
+        (0.5f * (float)filtered_voltage_mv) +
+        (0.5f * ctx->charging_trend_ema_mv);
+
+    int trend_voltage_mv = (int)(ctx->charging_trend_ema_mv + 0.5f);
+    int delta_mv = trend_voltage_mv - ctx->last_charging_trend_mv;
+    ctx->last_charging_trend_mv = trend_voltage_mv;
 
     if (delta_mv > BOARD_BATTERY_CHARGING_TREND_DEADBAND_MV) {
         if (ctx->charging_rise_count < BOARD_BATTERY_CHARGING_TREND_COUNT) {
@@ -419,17 +426,17 @@ static void board_battery_task(void *arg)
                 &filtered_voltage_mv
             );
 
+            bool charging_changed = battery_update_charging_state(
+                ctx,
+                voltage_mv
+            );
+
             if (err == ESP_OK) {
                 ESP_LOGI(TAG, "Battery Voltage: %d mV",
                          filtered_voltage_mv);
 
                 ctx->latest_data.voltage =
                     (float)filtered_voltage_mv / 1000.0f;
-
-                bool charging_changed = battery_update_charging_state(
-                    ctx,
-                    filtered_voltage_mv
-                );
 
                 float calculated_percentage =
                     battery_voltage_to_percentage(filtered_voltage_mv);
