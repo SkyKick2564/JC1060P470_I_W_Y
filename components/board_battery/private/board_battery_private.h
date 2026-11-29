@@ -43,7 +43,8 @@ typedef struct board_battery_context {
     uint8_t read_error_count;
 
     /* Charging Trend Detection */
-    int last_filtered_voltage_mv;
+    float charging_trend_ema_mv;
+    int last_charging_trend_mv;
     uint8_t charging_rise_count;
     uint8_t charging_non_rise_count;
     bool charging_trend_initialized;
