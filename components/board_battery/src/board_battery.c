@@ -184,52 +184,76 @@ static float battery_voltage_to_percentage(int voltage_mv)
 
 static bool battery_update_charging_state(
     board_battery_context_t *ctx,
-    int voltage_mv
+    int filtered_voltage_mv
 )
 {
     if (!ctx->charging_trend_initialized) {
-        ctx->charging_trend_ema_mv = (float)voltage_mv;
-        ctx->last_charging_trend_mv = voltage_mv;
+        ctx->charging_trend_reference_mv = filtered_voltage_mv;
         ctx->charging_trend_initialized = true;
         return false;
     }
 
-    /* A short EMA avoids waiting for the 9-sample display filter. */
-    ctx->charging_trend_ema_mv =
-        (0.5f * (float)voltage_mv) +
-        (0.5f * ctx->charging_trend_ema_mv);
-
-    int trend_voltage_mv = (int)(ctx->charging_trend_ema_mv + 0.5f);
-    int delta_mv = trend_voltage_mv - ctx->last_charging_trend_mv;
-    ctx->last_charging_trend_mv = trend_voltage_mv;
-
-    if (delta_mv > BOARD_BATTERY_CHARGING_TREND_DEADBAND_MV) {
-        if (ctx->charging_rise_count < BOARD_BATTERY_CHARGING_TREND_COUNT) {
-            ctx->charging_rise_count++;
-        }
-        ctx->charging_non_rise_count = 0;
-    } else {
-        if (ctx->charging_non_rise_count < BOARD_BATTERY_CHARGING_TREND_COUNT) {
-            ctx->charging_non_rise_count++;
-        }
-        ctx->charging_rise_count = 0;
+    /*
+     * Evaluate the filtered battery voltage over a 10-second window.
+     * Small ADC fluctuations and short voltage plateaus must not change
+     * the charging state.
+     */
+    ctx->charging_trend_sample_count++;
+    if (ctx->charging_trend_sample_count <
+        BOARD_BATTERY_CHARGING_TREND_WINDOW_SAMPLES) {
+        return false;
     }
 
+    int delta_mv =
+        filtered_voltage_mv - ctx->charging_trend_reference_mv;
+
+    ctx->charging_trend_reference_mv = filtered_voltage_mv;
+    ctx->charging_trend_sample_count = 0;
+
+    if (delta_mv >= BOARD_BATTERY_CHARGING_START_DELTA_MV) {
+        if (ctx->charging_rise_window_count <
+            BOARD_BATTERY_CHARGING_CONFIRM_WINDOWS) {
+            ctx->charging_rise_window_count++;
+        }
+        ctx->charging_fall_window_count = 0;
+    } else if (delta_mv <= -BOARD_BATTERY_CHARGING_STOP_DELTA_MV) {
+        if (ctx->charging_fall_window_count <
+            BOARD_BATTERY_CHARGING_CONFIRM_WINDOWS) {
+            ctx->charging_fall_window_count++;
+        }
+        ctx->charging_rise_window_count = 0;
+    } else {
+        /*
+         * A flat/uncertain window is not evidence that charging stopped.
+         * Keep the current state and clear incomplete trend confirmations.
+         */
+        ctx->charging_rise_window_count = 0;
+        ctx->charging_fall_window_count = 0;
+    }
+
+    ESP_LOGD(TAG, "Charging trend: delta=%d mV, state=%s",
+             delta_mv,
+             ctx->latest_data.is_charging ? "charging" : "not charging");
+
     if (!ctx->latest_data.is_charging &&
-        ctx->charging_rise_count >= BOARD_BATTERY_CHARGING_TREND_COUNT) {
+        ctx->charging_rise_window_count >=
+            BOARD_BATTERY_CHARGING_CONFIRM_WINDOWS) {
         ctx->latest_data.is_charging = true;
-        ctx->charging_rise_count = 0;
-        ctx->charging_non_rise_count = 0;
-        ESP_LOGI(TAG, "Charging detected");
+        ctx->charging_rise_window_count = 0;
+        ctx->charging_fall_window_count = 0;
+        ESP_LOGI(TAG, "Charging detected (voltage trend: +%d mV)",
+                 delta_mv);
         return true;
     }
 
     if (ctx->latest_data.is_charging &&
-        ctx->charging_non_rise_count >= BOARD_BATTERY_CHARGING_TREND_COUNT) {
+        ctx->charging_fall_window_count >=
+            BOARD_BATTERY_CHARGING_CONFIRM_WINDOWS) {
         ctx->latest_data.is_charging = false;
-        ctx->charging_rise_count = 0;
-        ctx->charging_non_rise_count = 0;
-        ESP_LOGI(TAG, "Charging stopped");
+        ctx->charging_rise_window_count = 0;
+        ctx->charging_fall_window_count = 0;
+        ESP_LOGI(TAG, "Charging stopped (voltage trend: %d mV)",
+                 delta_mv);
         return true;
     }
 
@@ -427,12 +451,12 @@ static void board_battery_task(void *arg)
                 &filtered_voltage_mv
             );
 
-            bool charging_changed = battery_update_charging_state(
-                ctx,
-                voltage_mv
-            );
-
             if (err == ESP_OK) {
+                bool charging_changed = battery_update_charging_state(
+                    ctx,
+                    filtered_voltage_mv
+                );
+
                 ESP_LOGI(TAG, "Battery Voltage: %d mV",
                          filtered_voltage_mv);
 
