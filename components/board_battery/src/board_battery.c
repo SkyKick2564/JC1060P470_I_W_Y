@@ -183,19 +183,19 @@ static float battery_voltage_to_percentage(int voltage_mv)
 
 static bool battery_update_charging_state(
     board_battery_context_t *ctx,
-    int filtered_voltage_mv
+    int voltage_mv
 )
 {
     if (!ctx->charging_trend_initialized) {
-        ctx->charging_trend_ema_mv = (float)filtered_voltage_mv;
-        ctx->last_charging_trend_mv = filtered_voltage_mv;
+        ctx->charging_trend_ema_mv = (float)voltage_mv;
+        ctx->last_charging_trend_mv = voltage_mv;
         ctx->charging_trend_initialized = true;
         return false;
     }
 
     /* A short EMA avoids waiting for the 9-sample display filter. */
     ctx->charging_trend_ema_mv =
-        (0.5f * (float)filtered_voltage_mv) +
+        (0.5f * (float)voltage_mv) +
         (0.5f * ctx->charging_trend_ema_mv);
 
     int trend_voltage_mv = (int)(ctx->charging_trend_ema_mv + 0.5f);
