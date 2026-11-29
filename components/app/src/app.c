@@ -56,6 +56,15 @@ static esp_err_t app_before_update(void *user_ctx)
 
     ESP_LOGI(TAG, "Network Manager and ESP-Hosted deinitialized");
 
+    /* Deinitialize Battery */
+    err = board_battery_deinit(app_ctx->battery);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Battery deinit failed: %s",
+                 esp_err_to_name(err));
+        return err;
+    }
+    ESP_LOGI(TAG, "Battery deinitialized");
+
     /* LVGL can be deinitialized only after all media tasks have exited. */
     err = app_lvgl_deinit(app_ctx);
     if (err != ESP_OK) {
@@ -433,23 +442,36 @@ static esp_err_t app_lvgl_deinit(app_context_t *ctx)
     return ESP_OK;
 }
 
-static void app_update_startup_progress(app_context_t *ctx)
+static void app_update_startup_progress(app_context_t *ctx,
+                                        app_component_id_t component_id)
 {
     int progress = 0;
     const char *message = "Initializing components...";
-    if (ctx->battery_status.ready){
+
+    if (ctx->battery_status.ready) {
         progress += 50;
-        message = ctx->battery_status.message;
     }
-    if (ctx->network_status.ready){
+    if (ctx->network_status.ready) {
         progress += 30;
-        message = ctx->network_status.message;
-    } 
-    if (ctx->ota_status.ready){
-        progress += 20;
-        message = ctx->ota_status.message;
     }
-        
+    if (ctx->ota_status.ready) {
+        progress += 20;
+    }
+
+    switch (component_id) {
+        case APP_COMPONENT_BATTERY:
+            message = ctx->battery_status.message;
+            break;
+        case APP_COMPONENT_NETWORK:
+            message = ctx->network_status.message;
+            break;
+        case APP_COMPONENT_OTA:
+            message = ctx->ota_status.message;
+            break;
+        default:
+            break;
+    }
+
     init_screen_update_progress(progress, message);
 }
 
@@ -747,7 +769,8 @@ static esp_err_t app_process_request(
             ota_manager_confirm_running_firmware();
             ctx->firmware_confirmed = true;
         }
-        app_update_startup_progress(ctx);
+        app_update_startup_progress(ctx, 
+            request->data.component_ready.component_id);
         break;
     case APP_REQUEST_COMPONENT_ERROR:
         break;
