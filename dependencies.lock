@@ -400,8 +400,8 @@ dependencies:
     - esp32s31
     - linux
     version: 2.6.0
-  guition-jc/guition_boards:
-    component_hash: 0382c7207d2f48ee7eede8a45e831d9a7b7b8b9c5d47696a5950b43b4715c4ce
+  guition/guition_boards:
+    component_hash: 2e7d710d190c57322cf713c68feba3c53b35303ecf1f262c1a445fe91df29a44
     dependencies:
     - name: espressif/esp_board_manager
       registry_url: https://components.espressif.com
@@ -413,7 +413,7 @@ dependencies:
       version: ==1.2.1
     - name: idf
       require: private
-      version: '>=6.1.0,<6.2.0'
+      version: '>=6.1.0'
     source:
       registry_url: https://components.espressif.com/
       type: service
@@ -423,7 +423,7 @@ dependencies:
     - esp32s3
     - esp32p4
     - esp32s31
-    version: 0.1.4
+    version: 0.2.4
   idf:
     source:
       type: idf
@@ -441,8 +441,8 @@ direct_dependencies:
 - espressif/esp_lcd_jd9165
 - espressif/esp_lcd_touch_gt911
 - espressif/esp_lvgl_port
-- guition-jc/guition_boards
+- guition/guition_boards
 - lvgl/lvgl
-manifest_hash: 8065ff6263d10547ef0a7a27708157edec79fd4d63e4c01bd796a0e5a3a99ba2
+manifest_hash: cf15544e244382ef9a8c034f3b030ac4f51718d9d76723f817be95b5a53aa8a7
 target: esp32p4
 version: 3.0.0

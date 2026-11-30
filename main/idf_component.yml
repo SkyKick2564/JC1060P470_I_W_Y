@@ -1,3 +1,2 @@
 dependencies:
-  guition-jc/guition_boards:
-    version: "0.1.4"
+  guition/guition_boards: "==0.2.4"

@@ -10,7 +10,7 @@ config ESP_BOARD_NAME
     default "jc1060p470_i_w_y"
 
 
-# --- Board Kconfig.projbuild: C:\ESP32P4\JC1060P470_I_W_Y\managed_components\guition-jc__guition_boards\jc1060p470_i_w_y\Kconfig.projbuild ---
+# --- Board Kconfig.projbuild: C:\ESP32P4\JC1060P470_I_W_Y\managed_components\guition__guition_boards\jc1060p470_i_w_y\Kconfig.projbuild ---
 # SPDX-License-Identifier: MIT
 if ESP_BOARD_JC1060P470_I_W_Y && IDF_TARGET_ESP32P4
 
@@ -34,5 +34,15 @@ config GUITION_JC1060_LCD_V2
 endchoice
 
 endmenu
+
+config GUITION_BOARD_HAS_SD
+    bool
+    default y
+
+config GUITION_SD_ENABLED
+    bool "Enable Guition SD card support"
+    depends on GUITION_BOARD_HAS_SD
+    default n
+    select ESP_BOARD_DEV_FS_FAT_SUPPORT
 
 endif

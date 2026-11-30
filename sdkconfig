@@ -1322,6 +1322,11 @@ CONFIG_GUITION_JC1060_LCD_V2_AVAILABLE=y
 CONFIG_GUITION_JC1060_LCD_V2=y
 # end of Guition JC1060P470 display
 
+# default:
+CONFIG_GUITION_BOARD_HAS_SD=y
+# default:
+# CONFIG_GUITION_SD_ENABLED is not set
+
 #
 # ESP Board Manager Configuration
 #
@@ -1403,10 +1408,6 @@ CONFIG_ESP_BOARD_DEV_LEDC_CTRL_SUPPORT=y
 # CONFIG_ESP_BOARD_DEV_POWER_CTRL_SUPPORT is not set
 # end of Device Support
 # end of ESP Board Manager Configuration
-
-# default:
-CONFIG_GUITION_BOARD_HAS_SD=y
-CONFIG_GUITION_SD_ENABLED=y
 
 #
 # Compiler options
