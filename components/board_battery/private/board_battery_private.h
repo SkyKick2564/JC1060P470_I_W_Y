@@ -23,6 +23,8 @@
 #define BOARD_BATTERY_MAX_READ_ERRORS    10
 #define BOARD_BATTERY_VOLTAGE_FILTER_SAMPLES    9
 #define BOARD_BATTERY_VOLTAGE_EMA_ALPHA         0.25f
+#define BOARD_BATTERY_ADC_OVERSAMPLE_COUNT       9
+#define BOARD_BATTERY_ADC_OVERSAMPLE_DELAY_MS    1
 /*
  * Charging state detection:
  * - Evaluate filtered voltage every 10 seconds (20 samples at 500 ms).
