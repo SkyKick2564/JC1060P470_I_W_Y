@@ -199,27 +199,32 @@ static float battery_voltage_to_percentage(int voltage_mv)
         float percentage;
     } battery_level_t;
 
+    /*
+     * Rescaled from the original 3000-4200mV curve so this battery
+     * system reports full charge at 4120mV, while preserving the
+     * original percentage distribution across the voltage range.
+     */
     static const battery_level_t levels[] = {
-        {4200, 100.0f},
-        {4150,  95.0f},
-        {4110,  90.0f},
-        {4080,  85.0f},
-        {4020,  80.0f},
-        {3980,  75.0f},
-        {3950,  70.0f},
-        {3910,  65.0f},
-        {3870,  60.0f},
-        {3850,  55.0f},
-        {3820,  50.0f},
-        {3790,  45.0f},
-        {3770,  40.0f},
-        {3740,  35.0f},
-        {3700,  30.0f},
-        {3660,  25.0f},
-        {3610,  20.0f},
-        {3550,  15.0f},
-        {3480,  10.0f},
-        {3400,   5.0f},
+        {4120, 100.0f},
+        {4073,  95.0f},
+        {4036,  90.0f},
+        {4008,  85.0f},
+        {3952,  80.0f},
+        {3915,  75.0f},
+        {3887,  70.0f},
+        {3849,  65.0f},
+        {3812,  60.0f},
+        {3793,  55.0f},
+        {3765,  50.0f},
+        {3737,  45.0f},
+        {3719,  40.0f},
+        {3691,  35.0f},
+        {3653,  30.0f},
+        {3616,  25.0f},
+        {3569,  20.0f},
+        {3513,  15.0f},
+        {3448,  10.0f},
+        {3373,   5.0f},
         {3000,   0.0f},
     };
 
