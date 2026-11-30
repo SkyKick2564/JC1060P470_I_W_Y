@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 
+#include "ui.h"
 #include "board_battery.h"
 #include "network_manager.h"
 #include "ota_manager.h"
@@ -49,6 +50,7 @@ typedef struct {
         } component_error;
         struct {
             uint8_t screen_id;
+            void *data;
         } show_screen;
     } data;
 } app_request_t;
@@ -89,6 +91,9 @@ typedef struct app_context{
     /* Display */
     lv_display_t *display;
     esp_lcd_panel_handle_t panel;
+    // UI status
+    bool ui_ready;
+    enum ScreensEnum current_screen;
 
     /* Component Handles */
     network_manager_handle_t network;
@@ -98,11 +103,8 @@ typedef struct app_context{
     app_startup_status_t battery_status;
     app_startup_status_t network_status;
     app_startup_status_t ota_status;
-    // UI status
-    bool ui_ready;
 
     app_error_info_t error;
-
     bool firmware_confirmed;
 } app_context_t;
 

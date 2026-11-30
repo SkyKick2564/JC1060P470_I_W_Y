@@ -856,13 +856,13 @@ static void ota_check_for_update(
  * startup sequence. If it is still pending verification, a reboot before
  * this point will allow the bootloader to roll back to the previous image.
  */
-void ota_manager_confirm_running_firmware(void)
+esp_err_t ota_manager_confirm_running_firmware(void)
 {
     const esp_partition_t *running = esp_ota_get_running_partition();
 
     if (running == NULL) {
         ESP_LOGE(TAG, "Could not get running OTA partition");
-        return;
+        return ESP_FAIL;
     }
 
     esp_ota_img_states_t state;
@@ -870,13 +870,13 @@ void ota_manager_confirm_running_firmware(void)
 
     if (err == ESP_ERR_NOT_FOUND) {
         ESP_LOGI(TAG, "Running firmware has no OTA state");
-        return;
+        return ESP_OK;
     }
 
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Could not read OTA image state: %s",
                  esp_err_to_name(err));
-        return;
+        return err;
     }
 
     switch (state) {
@@ -886,19 +886,20 @@ void ota_manager_confirm_running_firmware(void)
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Could not confirm running firmware: %s",
                      esp_err_to_name(err));
-        } else {
-            ESP_LOGI(TAG, "Running firmware confirmed; rollback cancelled");
+            return err;
         }
-        break;
+
+        ESP_LOGI(TAG, "Running firmware confirmed; rollback cancelled");
+        return ESP_OK;
 
     case ESP_OTA_IMG_VALID:
         ESP_LOGD(TAG, "Running firmware already confirmed");
-        break;
+        return ESP_OK;
 
     default:
         ESP_LOGW(TAG, "Running firmware has unexpected OTA state: %d",
                  (int)state);
-        break;
+        return ESP_FAIL;
     }
 }
 

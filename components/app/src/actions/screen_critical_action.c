@@ -56,10 +56,10 @@ void screen_critical_update_error(app_error_info_t *error)
         error->action_required ? error->action_required : ""
     );
 
-    // Switch to Critical Update Screen
-    if (lv_screen_active() != objects.screen_critical_error) {
-        lv_screen_load(objects.screen_critical_error);
-    }
+    // // Switch to Critical Update Screen
+    // if (lv_screen_active() != objects.screen_critical_error) {
+    //     lv_screen_load(objects.screen_critical_error);
+    // }
 
     lvgl_port_unlock();
 }

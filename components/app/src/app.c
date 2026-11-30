@@ -354,7 +354,7 @@ static esp_err_t app_lvgl_init(app_context_t *ctx)
 
     // /* Initialize EEZ UI */
     ui_init();
-
+    ctx->current_screen = _SCREEN_ID_FIRST;
     // 3. Initialize App Actions
     err = app_actions_init();
     if (err != ESP_OK) {
@@ -501,7 +501,7 @@ static void app_battery_event_handler(
                 .data.component_ready.component_id = APP_COMPONENT_BATTERY
             };
 
-            if (xQueueSend(ctx->queue, &request, 0) != pdTRUE) {
+            if (xQueueSend(ctx->queue, &request, portMAX_DELAY) != pdTRUE) {
                 ESP_LOGE(TAG, "Failed to send Battery Ready Request");
             }
             break;
@@ -541,7 +541,7 @@ static void app_network_event_handler(
                     .component_id = APP_COMPONENT_NETWORK
                 }
             };
-            if (xQueueSend(ctx->queue, &request, 0) != pdTRUE) {
+            if (xQueueSend(ctx->queue, &request, portMAX_DELAY) != pdTRUE) {
                 ESP_LOGE(TAG, "Failed to send Network Ready Request");
             }
             break;
@@ -572,7 +572,7 @@ static void app_ota_event_handler(
                     .component_id = APP_COMPONENT_OTA
                 }
             };
-            if (xQueueSend(ctx->queue, &request, 0) != pdTRUE) {
+            if (xQueueSend(ctx->queue, &request, portMAX_DELAY) != pdTRUE) {
                 ESP_LOGE(TAG, "Failed to send OTA Ready Request");
             }
             break;  
@@ -645,7 +645,7 @@ static esp_err_t app_startup(app_context_t *ctx)
     }
     ESP_LOGI(TAG, "Network Manager initialized");   
 
-    err = esp_event_handler_register(
+     err = esp_event_handler_register(
         NETWORK_MANAGER_EVENT,
         ESP_EVENT_ANY_ID,
         app_network_event_handler,
@@ -753,13 +753,33 @@ static esp_err_t app_process_request(
                 ESP_LOGW(TAG, "Unknown component ID");
                 break;
         }
-        if(!ctx->firmware_confirmed &&
-            ctx->network_status.ready &&
+        if( ctx->network_status.ready &&
             ctx->battery_status.ready &&
             ctx->ota_status.ready)
         {
-            ota_manager_confirm_running_firmware();
-            ctx->firmware_confirmed = true;
+            if(!ctx->firmware_confirmed){
+                esp_err_t err = ota_manager_confirm_running_firmware();
+                if (err != ESP_OK) {
+                    ESP_LOGE(TAG, "Firmware confirmation failed: %s",
+                            esp_err_to_name(err));
+                    ctx->error = (app_error_info_t) {
+                        .level = APP_ERROR_LEVEL_CRITICAL,
+                        .component = "OTA_mameger",
+                        .error_code = err,
+                        .message = "Firmware confirmation failed",
+                        .action_required = CRITICAL_ERROR_ACTION_REQUIRED
+                    };
+                    return err;
+                }
+                ctx->firmware_confirmed = true;
+            }
+            app_request_t request = {
+                .type = APP_REQUEST_SHOW_SCREEN,
+                .data.show_screen.screen_id = SCREEN_ID_MAIN
+            };
+            if (xQueueSend(ctx->queue, &request, portMAX_DELAY) != pdTRUE) {
+                ESP_LOGE(TAG, "Failed to send Show Screen Request");
+            }
         }
         app_update_startup_progress(ctx, 
             request->data.component_ready.component_id);
@@ -767,6 +787,24 @@ static esp_err_t app_process_request(
     case APP_REQUEST_COMPONENT_ERROR:
         break;
     case APP_REQUEST_SHOW_SCREEN:
+        switch (request->data.show_screen.screen_id)
+        {
+            case SCREEN_ID_MAIN:
+                {
+                    app_action_show_screen(ctx, SCREEN_ID_MAIN);
+                }
+                break;
+            case SCREEN_ID_SCREEN_CRITICAL_ERROR:
+                {
+                    app_error_info_t *error = 
+                        (app_error_info_t *)request->data.show_screen.data;                                 
+                    app_action_show_screen(ctx, SCREEN_ID_SCREEN_CRITICAL_ERROR);
+                    screen_critical_update_error(error);
+                }
+                break;
+            default:
+                break;
+        }
         break;
     case APP_REQUEST_SHUTDOWN:
         break;
@@ -827,20 +865,30 @@ static void app_main_task(void *arg)
                 switch (request.type) {
                 case APP_REQUEST_RECOVERY:
                 case APP_REQUEST_RESTART:
+                case APP_REQUEST_SHOW_SCREEN:
                     break;
                 default:
                     continue;
                 }
             }
-            /* Clear previous error */
-            memset(&ctx->error, 0, sizeof(ctx->error));
+
             esp_err_t err = app_process_request(ctx, &request);
             if(err != ESP_OK){
                 esp_log_error(&ctx->error);
 
                 if (ctx->error.level == APP_ERROR_LEVEL_CRITICAL) {
                     if (ctx->ui_ready) {
-                        screen_critical_update_error(&ctx->error);
+                        if(ctx->current_screen!=SCREEN_ID_SCREEN_CRITICAL_ERROR){
+                            ESP_LOGW(TAG, "send request screen critical.");
+                            app_request_t request = {
+                                .type = APP_REQUEST_SHOW_SCREEN,
+                                .data.show_screen.screen_id = SCREEN_ID_SCREEN_CRITICAL_ERROR,
+                                .data.show_screen.data = &ctx->error
+                            };
+                            if (xQueueSend(ctx->queue, &request, portMAX_DELAY) != pdTRUE) {
+                                ESP_LOGE(TAG, "Failed to send Show Screen Request");
+                            }
+                        }
                     }
                 }
                 continue;
@@ -851,20 +899,6 @@ static void app_main_task(void *arg)
 
 esp_err_t app_init(void)
 {
-    // esp_err_t err = app_lvgl_init(&app_context);
-    // if (err != ESP_OK) {
-    //     ESP_LOGE(TAG, "LVGL init failed: %s",
-    //              esp_err_to_name(err));
-    //     return err;
-    // }
-    
-    // err = network_manager_init(&app_context.network);
-    // if (err != ESP_OK) {
-    //     ESP_LOGE(TAG, "Network Manager init failed: %s",
-    //              esp_err_to_name(err));
-    // }else{
-    //     ESP_LOGI(TAG, "Network Manager initialized");   
-    // }
     memset(&app_context, 0, sizeof(app_context));
 
     app_context.error = (app_error_info_t) {

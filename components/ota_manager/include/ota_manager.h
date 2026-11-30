@@ -81,7 +81,7 @@ esp_err_t ota_manager_init(
 );
 
 /* Confirm the running image after essential application startup succeeds. */
-void ota_manager_confirm_running_firmware(void);
+esp_err_t ota_manager_confirm_running_firmware(void);
 
 /* Confirm the firmware currently pending in OTA_MODE_MANUAL. */
 esp_err_t ota_manager_confirm_update(
