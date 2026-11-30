@@ -266,9 +266,9 @@ static bool battery_update_charging_state(
     }
 
     /*
-     * Evaluate the filtered battery voltage over a 10-second window.
-     * Small ADC fluctuations and short voltage plateaus must not change
-     * the charging state.
+     * Evaluate the voltage trend over three task samples (about 1.5 s).
+     * This function receives the oversampled voltage before the slow EMA
+     * display filter; ADC acquisition itself is unchanged.
      */
     ctx->charging_trend_sample_count++;
     if (ctx->charging_trend_sample_count <
@@ -526,7 +526,7 @@ static void board_battery_task(void *arg)
             if (err == ESP_OK) {
                 bool charging_changed = battery_update_charging_state(
                     ctx,
-                    filtered_voltage_mv
+                    voltage_mv
                 );
 
                 ESP_LOGI(TAG, "Battery Voltage: %d mV",
