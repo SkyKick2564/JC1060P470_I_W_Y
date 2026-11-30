@@ -100,7 +100,10 @@ static esp_err_t battery_read_voltage(
              raw_median, raw_min, raw_max, adc_voltage_mv);
 
     /* Convert divider voltage to battery voltage. */
-    *voltage_mv = (adc_voltage_mv * 168 + 50) / 100;
+    *voltage_mv =
+        (adc_voltage_mv * BOARD_BATTERY_DIVIDER_RATIO_NUMERATOR +
+         BOARD_BATTERY_DIVIDER_RATIO_DENOMINATOR / 2) /
+        BOARD_BATTERY_DIVIDER_RATIO_DENOMINATOR;
     return ESP_OK;
 }
 
