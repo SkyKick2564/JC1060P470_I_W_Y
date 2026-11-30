@@ -32,18 +32,19 @@
 #define BOARD_BATTERY_DIVIDER_R2_OHM              100000
 #define BOARD_BATTERY_DIVIDER_CAP_NF              10
 /*
- * Charging state detection:
- * - Evaluate filtered voltage every 10 seconds (20 samples at 500 ms).
- * - Require three consecutive rising windows to detect charging, preventing
- *   short load-recovery voltage rises from being mistaken for charging.
- * - Require two consecutive falling windows to detect charging stopped.
- * - Use separate thresholds to provide hysteresis.
+ * Fast charging-state trend detection:
+ * - Evaluate the already acquired battery-voltage readings over 3 samples.
+ * - The task samples every 500 ms, so a transition is evaluated in about
+ *   1.5 seconds without changing the ADC acquisition or voltage filters.
+ * - Use the unfiltered, oversampled voltage for this detector so the slow
+ *   display EMA does not delay plug/unplug trend detection.
+ * - A small dead band avoids reacting to single-mV fluctuations.
  */
-#define BOARD_BATTERY_CHARGING_TREND_WINDOW_SAMPLES 20
-#define BOARD_BATTERY_CHARGING_START_DELTA_MV       10
-#define BOARD_BATTERY_CHARGING_STOP_DELTA_MV        12
-#define BOARD_BATTERY_CHARGING_START_CONFIRM_WINDOWS 3
-#define BOARD_BATTERY_CHARGING_STOP_CONFIRM_WINDOWS  2
+#define BOARD_BATTERY_CHARGING_TREND_WINDOW_SAMPLES 3
+#define BOARD_BATTERY_CHARGING_START_DELTA_MV       5
+#define BOARD_BATTERY_CHARGING_STOP_DELTA_MV        5
+#define BOARD_BATTERY_CHARGING_START_CONFIRM_WINDOWS 1
+#define BOARD_BATTERY_CHARGING_STOP_CONFIRM_WINDOWS  1
 
 typedef struct board_battery_context {
     /* Board Manager ADC */
