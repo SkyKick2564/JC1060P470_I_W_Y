@@ -212,13 +212,13 @@ static bool battery_update_charging_state(
 
     if (delta_mv >= BOARD_BATTERY_CHARGING_START_DELTA_MV) {
         if (ctx->charging_rise_window_count <
-            BOARD_BATTERY_CHARGING_CONFIRM_WINDOWS) {
+            BOARD_BATTERY_CHARGING_START_CONFIRM_WINDOWS) {
             ctx->charging_rise_window_count++;
         }
         ctx->charging_fall_window_count = 0;
     } else if (delta_mv <= -BOARD_BATTERY_CHARGING_STOP_DELTA_MV) {
         if (ctx->charging_fall_window_count <
-            BOARD_BATTERY_CHARGING_CONFIRM_WINDOWS) {
+            BOARD_BATTERY_CHARGING_STOP_CONFIRM_WINDOWS) {
             ctx->charging_fall_window_count++;
         }
         ctx->charging_rise_window_count = 0;
@@ -237,7 +237,7 @@ static bool battery_update_charging_state(
 
     if (!ctx->latest_data.is_charging &&
         ctx->charging_rise_window_count >=
-            BOARD_BATTERY_CHARGING_CONFIRM_WINDOWS) {
+            BOARD_BATTERY_CHARGING_START_CONFIRM_WINDOWS) {
         ctx->latest_data.is_charging = true;
         ctx->charging_rise_window_count = 0;
         ctx->charging_fall_window_count = 0;
@@ -248,7 +248,7 @@ static bool battery_update_charging_state(
 
     if (ctx->latest_data.is_charging &&
         ctx->charging_fall_window_count >=
-            BOARD_BATTERY_CHARGING_CONFIRM_WINDOWS) {
+            BOARD_BATTERY_CHARGING_STOP_CONFIRM_WINDOWS) {
         ctx->latest_data.is_charging = false;
         ctx->charging_rise_window_count = 0;
         ctx->charging_fall_window_count = 0;
