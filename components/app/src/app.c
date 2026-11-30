@@ -1,5 +1,6 @@
 #include "app.h"
 #include <stdio.h>
+#include <string.h>
 
 #include "app_context.h"
 #include "app_config.h"
@@ -275,7 +276,7 @@ static esp_err_t app_lvgl_init(app_context_t *ctx)
         return ESP_FAIL;
     }
     
-    ctx->display = lvgl_port_add_disp_dsi(&disp_cfg, &dsi_cfg);
+    ctx->display = NULL; //lvgl_port_add_disp_dsi(&disp_cfg, &dsi_cfg);
     ctx->panel = lcd->panel_handle;
     if (ctx->display == NULL) {
         ESP_LOGE(TAG, "Failed to add LVGL DSI display");
@@ -379,6 +380,7 @@ static esp_err_t app_lvgl_init(app_context_t *ctx)
     lvgl_port_unlock();
     ESP_LOGI(TAG, "Application initialized");
 
+    ctx->ui_ready = true;
     return ESP_OK;
 }
 
@@ -579,128 +581,119 @@ static void app_ota_event_handler(
     }
 }
 
-static esp_err_t register_event_handler(
-    app_context_t *ctx,
-    esp_event_base_t event_base,
-    esp_event_handler_t handler
-)
-{
-    if (ctx == NULL || event_base == NULL || handler == NULL) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    char error_message[128];
-
-    ESP_LOGI(TAG, "Registering event handler: %s", event_base);
-    esp_err_t err = esp_event_handler_register(
-        event_base,
-        ESP_EVENT_ANY_ID,
-        handler,
-        ctx
-    );
-    if (err != ESP_OK) {
-        ctx->critical_error = true;
-        ESP_LOGE(TAG, "Failed to register event handler for %s: %s",
-            event_base, esp_err_to_name(err));
-        snprintf(
-            error_message,
-            sizeof(error_message),
-            "Failed to register event handler for %s: %s",
-            event_base,
-            esp_err_to_name(err)
-        );
-        app_error_info_t error = {
-            .component = "esp_event",
-            .error_code = err,
-            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
-            .message = error_message
-        };
-        screen_critical_update_error(&error);
-        return err;
-    }
-    return ESP_OK;
-}
-
 static esp_err_t app_startup(app_context_t *ctx)
 {
     esp_err_t err = app_lvgl_init(ctx);
     if (err != ESP_OK) {
-        ctx->critical_error = true;
         ESP_LOGE(TAG, "LVGL init failed: %s",
                 esp_err_to_name(err));
+        ctx->error = (app_error_info_t) {
+            .level = APP_ERROR_LEVEL_NONE,
+            .component = "LVGL",
+            .message = "LVGL initialization failed",
+            .error_code = err,
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED
+        };
         return err;
     }
 
-    err = register_event_handler(
-        ctx,
+    err = esp_event_handler_register(
         BOARD_BATTERY_EVENT,
-        app_battery_event_handler
+        ESP_EVENT_ANY_ID,
+        app_battery_event_handler,
+        ctx
     );
     if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to register event handler for %s",
+            esp_err_to_name(err));
+        ctx->error = (app_error_info_t) {
+            .level = APP_ERROR_LEVEL_CRITICAL,
+            .component = "Battery",
+            .message = "Failed to register battery event handler",
+            .error_code = err,
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED
+        };
         return err;
     }
 
     err = board_battery_init(&ctx->battery);
     if (err != ESP_OK) {
-        ctx->critical_error = true;
         ESP_LOGE(TAG, "Battery init failed: %s",
                 esp_err_to_name(err));
-        app_error_info_t error = {
+        ctx->error = (app_error_info_t) {
+            .level = APP_ERROR_LEVEL_CRITICAL,
             .component = "board_battery",
+            .message = "Failed to initialize battery",
             .error_code = err,
-            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
-            .message = "Failed to initialize battery"
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED
         };
-        screen_critical_update_error(&error);
         return err;
     }
 
     err = network_manager_init(&ctx->network);
     if (err != ESP_OK) {
-        ctx->critical_error = true;
         ESP_LOGE(TAG, "Network Manager init failed: %s",
                 esp_err_to_name(err));
-        app_error_info_t error = {
+        ctx->error = (app_error_info_t) {
+            .level = APP_ERROR_LEVEL_CRITICAL,
             .component = "network_manager",
+            .message = "Failed to initialize Network",
             .error_code = err,
-            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
-            .message = "Failed to initialize Network"
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED
         };
-        screen_critical_update_error(&error);
         return err;
     }
     ESP_LOGI(TAG, "Network Manager initialized");   
 
-    err = register_event_handler(
-        ctx,
+    err = esp_event_handler_register(
         NETWORK_MANAGER_EVENT,
-        app_network_event_handler
+        ESP_EVENT_ANY_ID,
+        app_network_event_handler,
+        ctx
     );
     if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to register event handler for %s",
+            esp_err_to_name(err));
+        ctx->error = (app_error_info_t) {
+            .level = APP_ERROR_LEVEL_CRITICAL,
+            .component = "Network",
+            .message = "Failed to register network event handler",
+            .error_code = err,
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED
+        };
         return err;
     }
 
     err = network_manager_start(ctx->network);
     if (err != ESP_OK) {
-        ctx->critical_error = true;
         ESP_LOGE(TAG, "Network Manager start failed: %s",
                 esp_err_to_name(err));
-        app_error_info_t error = {
+        ctx->error = (app_error_info_t) {
+            .level = APP_ERROR_LEVEL_CRITICAL,
             .component = "network_manager",
+            .message = "Failed to start Network Manager",
             .error_code = err,
-            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
-            .message = "Failed to start Network Manager"
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED
         };
-        screen_critical_update_error(&error);
         return err;
     }     
 
-    err = register_event_handler(
-        ctx,
+    err = esp_event_handler_register(
         OTA_MANAGER_EVENT,
-        app_ota_event_handler
+        ESP_EVENT_ANY_ID,
+        app_ota_event_handler,
+        ctx
     );
     if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to register event handler for %s",
+            esp_err_to_name(err));
+        ctx->error = (app_error_info_t) {
+            .level = APP_ERROR_LEVEL_CRITICAL,
+            .component = "OTA",
+            .message = "Failed to register OTA event handler",
+            .error_code = err,
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED
+        };
         return err;
     }
 
@@ -712,16 +705,15 @@ static esp_err_t app_startup(app_context_t *ctx)
         &ota_config
     );
     if (err != ESP_OK) {
-        ctx->critical_error = true;
         ESP_LOGE(TAG, "OTA Manager init failed: %s",
                 esp_err_to_name(err));
-        app_error_info_t error = {
+        ctx->error = (app_error_info_t) {
+            .level = APP_ERROR_LEVEL_CRITICAL,
             .component = "ota_manager",
+            .message = "Failed to initialize OTA",
             .error_code = err,
-            .action_required = CRITICAL_ERROR_ACTION_REQUIRED,
-            .message = "Failed to initialize OTA"
+            .action_required = CRITICAL_ERROR_ACTION_REQUIRED
         };
-        screen_critical_update_error(&error);
         return err;
     }
     ESP_LOGI(TAG, "OTA Manager initialized");
@@ -736,12 +728,12 @@ static esp_err_t app_process_request(
     switch (request->type)
     {
     case APP_REQUEST_STARTUP:
-        
-        esp_err_t err = app_startup(ctx);
-        if(err!=ESP_OK){
-            return err;
+        {        
+            esp_err_t err = app_startup(ctx);
+            if(err!=ESP_OK){
+                return err;
+            }
         }
-
         break;
     case APP_REQUEST_COMPONENT_READY:
         switch (request->data.component_ready.component_id) {
@@ -779,11 +771,49 @@ static esp_err_t app_process_request(
     case APP_REQUEST_SHUTDOWN:
         break;
     default:
-        ESP_LOGW(TAG, "Unknown App Request: %d", request->type);
-        return ESP_ERR_INVALID_ARG;
-        break;
+        {
+            ESP_LOGW(TAG, "Unknown App Request: %d", request->type);
+            ctx->error = (app_error_info_t) {
+                .level = APP_ERROR_LEVEL_WARNING,
+                .message = "Unknown App Request"
+            };
+            return ESP_ERR_INVALID_ARG;
+        }
     }
     return ESP_OK;
+}
+
+static void esp_log_error(app_error_info_t *error)
+{
+    if (error == NULL) {
+        ESP_LOGE(TAG, "Error information is NULL");
+        return;
+    }
+    switch (error->level){
+        case APP_ERROR_LEVEL_CRITICAL:
+            ESP_LOGE(TAG, "Application entered critical state");
+            break;
+        case APP_ERROR_LEVEL_ERROR:
+            ESP_LOGE(TAG, "Application error");
+            break;
+        case APP_ERROR_LEVEL_WARNING:
+            ESP_LOGW(TAG, "Application warning");
+            break;
+        case APP_ERROR_LEVEL_NONE:
+            ESP_LOGE(TAG, "Application log");
+            break;
+        default:
+            ESP_LOGE(TAG, "Unknown error level");
+            break;
+    }
+    ESP_LOGE(TAG, "Component: %s",
+             error->component ? error->component : "Unknown");
+    ESP_LOGE(TAG, "Message: %s",
+             error->message ? error->message : "Unknown");
+    ESP_LOGE(TAG, "Error: %s",
+             esp_err_to_name(error->error_code));
+    ESP_LOGE(TAG, "Action required: %s",
+             error->action_required ? error->action_required : "Unknown");
 }
 
 static void app_main_task(void *arg)
@@ -793,7 +823,7 @@ static void app_main_task(void *arg)
 
     for(;;){
         if (xQueueReceive(ctx->queue, &request, portMAX_DELAY) == pdTRUE) {
-            if (ctx->critical_error) {
+            if (ctx->error.level == APP_ERROR_LEVEL_CRITICAL) {
                 switch (request.type) {
                 case APP_REQUEST_RECOVERY:
                 case APP_REQUEST_RESTART:
@@ -802,10 +832,18 @@ static void app_main_task(void *arg)
                     continue;
                 }
             }
+            /* Clear previous error */
+            memset(&ctx->error, 0, sizeof(ctx->error));
             esp_err_t err = app_process_request(ctx, &request);
             if(err != ESP_OK){
-                ESP_LOGE(TAG, "App Task stopped due to error");
-                return;
+                esp_log_error(&ctx->error);
+
+                if (ctx->error.level == APP_ERROR_LEVEL_CRITICAL) {
+                    if (ctx->ui_ready) {
+                        screen_critical_update_error(&ctx->error);
+                    }
+                }
+                continue;
             }
         }
     }
@@ -829,6 +867,13 @@ esp_err_t app_init(void)
     // }
     memset(&app_context, 0, sizeof(app_context));
 
+    app_context.error = (app_error_info_t) {
+        .component = NULL,
+        .message = NULL,
+        .error_code = ESP_FAIL,
+        .action_required = NULL,
+        .level = APP_ERROR_LEVEL_NONE
+    };
     app_context.queue = xQueueCreateStatic(
         APP_QUEUE_LENGTH,
         sizeof(app_request_t),

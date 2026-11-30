@@ -58,6 +58,21 @@ typedef struct {
     const char *message;
 } app_startup_status_t;
 
+typedef enum {
+    APP_ERROR_LEVEL_NONE,
+    APP_ERROR_LEVEL_WARNING,
+    APP_ERROR_LEVEL_ERROR,
+    APP_ERROR_LEVEL_CRITICAL
+} app_error_level_t;
+
+typedef struct {
+    const char *component;
+    const char *message;
+    esp_err_t error_code;
+    const char *action_required;
+    app_error_level_t level;
+} app_error_info_t;
+
 typedef struct app_context{
     /* FreeRTOS Task */
     StaticTask_t task_buffer;
@@ -83,8 +98,12 @@ typedef struct app_context{
     app_startup_status_t battery_status;
     app_startup_status_t network_status;
     app_startup_status_t ota_status;
+    // UI status
+    bool ui_ready;
+
+    app_error_info_t error;
+
     bool firmware_confirmed;
-    bool critical_error;
 } app_context_t;
 
 #endif /* APP_CONTEXT_H */
