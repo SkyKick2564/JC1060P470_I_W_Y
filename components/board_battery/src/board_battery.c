@@ -66,6 +66,10 @@ static esp_err_t battery_read_voltage(
         if (raw_samples[i] > raw_max) {
             raw_max = raw_samples[i];
         }
+
+        if (i + 1 < BOARD_BATTERY_ADC_OVERSAMPLE_COUNT) {
+            vTaskDelay(pdMS_TO_TICKS(BOARD_BATTERY_ADC_OVERSAMPLE_DELAY_MS));
+        }
     }
 
     /* Sort raw samples to obtain the median. */
