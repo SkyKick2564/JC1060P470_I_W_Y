@@ -276,7 +276,7 @@ static esp_err_t app_lvgl_init(app_context_t *ctx)
         return ESP_FAIL;
     }
     
-    ctx->display = NULL; //lvgl_port_add_disp_dsi(&disp_cfg, &dsi_cfg);
+    ctx->display = lvgl_port_add_disp_dsi(&disp_cfg, &dsi_cfg);
     ctx->panel = lcd->panel_handle;
     if (ctx->display == NULL) {
         ESP_LOGE(TAG, "Failed to add LVGL DSI display");
