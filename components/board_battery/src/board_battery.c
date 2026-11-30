@@ -1,6 +1,8 @@
 #include "board_battery.h"
 #include "board_battery_private.h"
 
+#include <limits.h>
+
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "esp_event.h"
@@ -37,31 +39,63 @@ static esp_err_t battery_read_voltage(
         return ESP_ERR_INVALID_STATE;
     }
 
-    int raw = 0;
+    int raw_samples[BOARD_BATTERY_ADC_OVERSAMPLE_COUNT];
+    int raw_min = INT_MAX;
+    int raw_max = 0;
     int adc_voltage_mv = 0;
 
-    /* Read ADC raw value */
-    esp_err_t err = adc_oneshot_read(
-        ctx->adc_periph->oneshot,
-        ctx->adc_config->cfg.oneshot.channel_id,
-        &raw
-    );
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "ADC read failed: %s", esp_err_to_name(err));
-        return err;
+    /*
+     * Take several consecutive conversions and use their median.
+     * This rejects isolated ADC conversion spikes before calibration
+     * and before the slower battery-voltage filter.
+     */
+    for (int i = 0; i < BOARD_BATTERY_ADC_OVERSAMPLE_COUNT; i++) {
+        esp_err_t err = adc_oneshot_read(
+            ctx->adc_periph->oneshot,
+            ctx->adc_config->cfg.oneshot.channel_id,
+            &raw_samples[i]
+        );
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "ADC read failed: %s", esp_err_to_name(err));
+            return err;
+        }
+
+        if (raw_samples[i] < raw_min) {
+            raw_min = raw_samples[i];
+        }
+        if (raw_samples[i] > raw_max) {
+            raw_max = raw_samples[i];
+        }
     }
 
-    /* Convert ADC raw value to voltage (mV) */
-    err = adc_cali_raw_to_voltage(
+    /* Sort raw samples to obtain the median. */
+    for (int i = 0; i < BOARD_BATTERY_ADC_OVERSAMPLE_COUNT - 1; i++) {
+        for (int j = i + 1; j < BOARD_BATTERY_ADC_OVERSAMPLE_COUNT; j++) {
+            if (raw_samples[i] > raw_samples[j]) {
+                int temp = raw_samples[i];
+                raw_samples[i] = raw_samples[j];
+                raw_samples[j] = temp;
+            }
+        }
+    }
+
+    int raw_median = raw_samples[BOARD_BATTERY_ADC_OVERSAMPLE_COUNT / 2];
+
+    /* Convert median ADC raw value to voltage (mV). */
+    esp_err_t err = adc_cali_raw_to_voltage(
         ctx->adc_cali_handle,
-        raw,
+        raw_median,
         &adc_voltage_mv
     );
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "ADC calibration failed: %s", esp_err_to_name(err));
         return err;
     }
-    /* Convert divider voltage to battery voltage */
+
+    ESP_LOGD(TAG, "ADC raw: median=%d min=%d max=%d, calibrated=%d mV",
+             raw_median, raw_min, raw_max, adc_voltage_mv);
+
+    /* Convert divider voltage to battery voltage. */
     *voltage_mv = (adc_voltage_mv * 168 + 50) / 100;
     return ESP_OK;
 }
