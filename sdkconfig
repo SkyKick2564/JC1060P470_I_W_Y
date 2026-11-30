@@ -1324,8 +1324,7 @@ CONFIG_GUITION_JC1060_LCD_V2=y
 
 # default:
 CONFIG_GUITION_BOARD_HAS_SD=y
-# default:
-# CONFIG_GUITION_SD_ENABLED is not set
+CONFIG_GUITION_SD_ENABLED=y
 
 #
 # ESP Board Manager Configuration
