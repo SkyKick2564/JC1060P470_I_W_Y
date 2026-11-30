@@ -118,11 +118,18 @@ static esp_err_t battery_read_voltage(
              "ADC raw: avg=%d min=%d max=%d, calibrated=%d mV",
              averaged_raw, raw_min, raw_max, adc_voltage_mv);
 
-    /* Convert divider voltage to battery voltage. */
-    *voltage_mv =
-        (adc_voltage_mv * BOARD_BATTERY_DIVIDER_RATIO_NUMERATOR +
-         BOARD_BATTERY_DIVIDER_RATIO_DENOMINATOR / 2) /
-        BOARD_BATTERY_DIVIDER_RATIO_DENOMINATOR;
+    /*
+     * Reconstruct battery voltage from the actual divider topology:
+     * VBAT -- R1(68k) -- ADC node -- R2(100k) -- GND.
+     * The 10nF capacitor is parallel to R2 and provides analog low-pass
+     * filtering; it does not change the DC divider ratio.
+     */
+    *voltage_mv = (int)(
+        ((int64_t)adc_voltage_mv *
+         (BOARD_BATTERY_DIVIDER_R1_OHM + BOARD_BATTERY_DIVIDER_R2_OHM) +
+         BOARD_BATTERY_DIVIDER_R2_OHM / 2) /
+        BOARD_BATTERY_DIVIDER_R2_OHM
+    );
     return ESP_OK;
 }
 
