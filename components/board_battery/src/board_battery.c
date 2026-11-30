@@ -45,10 +45,18 @@ static esp_err_t battery_read_voltage(
     int adc_voltage_mv = 0;
 
     /*
-     * Take several consecutive conversions and use their median.
-     * This rejects isolated ADC conversion spikes before calibration
-     * and before the slower battery-voltage filter.
+     * The external divider is 68k / 100k with 10nF across the
+     * lower resistor. Its Thevenin resistance is about 40.5k and
+     * the RC time constant is about 0.405ms.
+     *
+     * Allow the node to settle before sampling. Then use a trimmed
+     * mean of raw ADC codes: averaging reduces conversion noise and
+     * trimming rejects occasional outliers. Calibrate only after
+     * averaging so the integer-mV calibration output does not discard
+     * sub-mV information from individual conversions.
      */
+    vTaskDelay(pdMS_TO_TICKS(BOARD_BATTERY_ADC_SETTLE_DELAY_MS));
+
     for (int i = 0; i < BOARD_BATTERY_ADC_OVERSAMPLE_COUNT; i++) {
         esp_err_t err = adc_oneshot_read(
             ctx->adc_periph->oneshot,
@@ -72,7 +80,7 @@ static esp_err_t battery_read_voltage(
         }
     }
 
-    /* Sort raw samples to obtain the median. */
+    /* Sort raw samples before removing the highest and lowest outliers. */
     for (int i = 0; i < BOARD_BATTERY_ADC_OVERSAMPLE_COUNT - 1; i++) {
         for (int j = i + 1; j < BOARD_BATTERY_ADC_OVERSAMPLE_COUNT; j++) {
             if (raw_samples[i] > raw_samples[j]) {
@@ -83,12 +91,22 @@ static esp_err_t battery_read_voltage(
         }
     }
 
-    int raw_median = raw_samples[BOARD_BATTERY_ADC_OVERSAMPLE_COUNT / 2];
+    int64_t raw_sum = 0;
+    const int first = BOARD_BATTERY_ADC_TRIM_COUNT;
+    const int last = BOARD_BATTERY_ADC_OVERSAMPLE_COUNT -
+                     BOARD_BATTERY_ADC_TRIM_COUNT;
+    for (int i = first; i < last; i++) {
+        raw_sum += raw_samples[i];
+    }
 
-    /* Convert median ADC raw value to voltage (mV). */
+    const int averaged_raw = (int)(
+        (raw_sum + (last - first) / 2) / (last - first)
+    );
+
+    /* Convert the averaged ADC raw code to calibrated voltage (mV). */
     esp_err_t err = adc_cali_raw_to_voltage(
         ctx->adc_cali_handle,
-        raw_median,
+        averaged_raw,
         &adc_voltage_mv
     );
     if (err != ESP_OK) {
@@ -96,8 +114,9 @@ static esp_err_t battery_read_voltage(
         return err;
     }
 
-    ESP_LOGD(TAG, "ADC raw: median=%d min=%d max=%d, calibrated=%d mV",
-             raw_median, raw_min, raw_max, adc_voltage_mv);
+    ESP_LOGD(TAG,
+             "ADC raw: avg=%d min=%d max=%d, calibrated=%d mV",
+             averaged_raw, raw_min, raw_max, adc_voltage_mv);
 
     /* Convert divider voltage to battery voltage. */
     *voltage_mv =
