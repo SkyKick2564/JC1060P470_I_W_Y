@@ -25,6 +25,8 @@
 #define BOARD_BATTERY_VOLTAGE_EMA_ALPHA         0.25f
 #define BOARD_BATTERY_ADC_OVERSAMPLE_COUNT       9
 #define BOARD_BATTERY_ADC_OVERSAMPLE_DELAY_MS    1
+#define BOARD_BATTERY_DIVIDER_RATIO_NUMERATOR    167
+#define BOARD_BATTERY_DIVIDER_RATIO_DENOMINATOR  100
 /*
  * Charging state detection:
  * - Evaluate filtered voltage every 10 seconds (20 samples at 500 ms).
