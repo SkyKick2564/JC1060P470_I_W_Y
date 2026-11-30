@@ -526,7 +526,7 @@ static void board_battery_task(void *arg)
             if (err == ESP_OK) {
                 bool charging_changed = battery_update_charging_state(
                     ctx,
-                    voltage_mv
+                    filtered_voltage_mv
                 );
 
                 ESP_LOGI(TAG, "Battery Voltage: %d mV",
