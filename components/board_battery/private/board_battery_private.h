@@ -27,8 +27,10 @@
 #define BOARD_BATTERY_ADC_OVERSAMPLE_DELAY_MS    1
 #define BOARD_BATTERY_ADC_SETTLE_DELAY_MS        10
 #define BOARD_BATTERY_ADC_TRIM_COUNT             4
-#define BOARD_BATTERY_DIVIDER_RATIO_NUMERATOR    1683
-#define BOARD_BATTERY_DIVIDER_RATIO_DENOMINATOR  1000
+/* Physical battery divider: R1 from VBAT to ADC, R2 from ADC to GND. */
+#define BOARD_BATTERY_DIVIDER_R1_OHM              68000
+#define BOARD_BATTERY_DIVIDER_R2_OHM              100000
+#define BOARD_BATTERY_DIVIDER_CAP_NF              10
 /*
  * Charging state detection:
  * - Evaluate filtered voltage every 10 seconds (20 samples at 500 ms).
