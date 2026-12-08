@@ -1,9 +1,10 @@
 {
   "navigation": {
-    "selectedUserPageObject": "[JC1060P470C.eez-project]:/userPages/0",
+    "selectedUserPageObject": "[JC1060P470C.eez-project]:/userPages/1",
     "selectedActionObject": "[JC1060P470C.eez-project]:/actions/-1",
     "selectedStyleObject": "[JC1060P470C.eez-project]:/lvglStyles/styles/0",
-    "selectedBitmapObject": "[JC1060P470C.eez-project]:/bitmaps/3",
+    "selectedFontObject": "[JC1060P470C.eez-project]:/fonts/6",
+    "selectedBitmapObject": "[JC1060P470C.eez-project]:/bitmaps/6",
     "subnavigationSelectedItems": {
       "variables-tab/sub-navigation/selected-item": "Global"
     }
@@ -27,7 +28,7 @@
           {
             "type": "border",
             "selected": 2,
-            "size": 161.5,
+            "size": 170.5,
             "location": "right",
             "children": [
               {
@@ -75,7 +76,7 @@
           {
             "type": "border",
             "selected": 0,
-            "size": 101.5,
+            "size": 63.5,
             "location": "bottom",
             "children": [
               {
@@ -122,7 +123,7 @@
             {
               "type": "row",
               "id": "#82234093-22dd-47c4-a87d-250ce4316a9a",
-              "weight": 22.965997293042008,
+              "weight": 18.333948279777065,
               "children": [
                 {
                   "type": "tabset",
@@ -193,10 +194,21 @@
             {
               "type": "tabset",
               "id": "EDITORS",
-              "weight": 52.84790800231531,
+              "weight": 60.94219343423087,
               "enableDeleteWhenEmpty": false,
               "enableClose": false,
               "children": [
+                {
+                  "type": "tab",
+                  "id": "#1f6796f8-3d9d-439b-b97f-37355df41358",
+                  "name": "screen_critical_error",
+                  "component": "editor",
+                  "config": {
+                    "objectPath": "[JC1060P470C.eez-project]:/userPages/1",
+                    "permanent": false
+                  },
+                  "icon": "svg:page"
+                },
                 {
                   "type": "tab",
                   "id": "#a5ced77f-26ed-4520-a011-31bb23c768e9",
@@ -220,18 +232,17 @@
                   },
                   "icon": "material:settings"
                 }
-              ],
-              "active": true
+              ]
             },
             {
               "type": "row",
               "id": "#ce6a45c4-eee1-4a8e-9a27-2663fc38011e",
-              "weight": 24.186094704642674,
+              "weight": 20.72385828599205,
               "children": [
                 {
                   "type": "tabset",
                   "id": "#3f9c22a2-41d0-43ab-9330-38ad53ca1ea1",
-                  "weight": 2,
+                  "weight": 2.4563758389261743,
                   "children": [
                     {
                       "type": "tab",
@@ -241,12 +252,13 @@
                       "enableClose": false,
                       "icon": "svg:properties"
                     }
-                  ]
+                  ],
+                  "active": true
                 },
                 {
                   "type": "tabset",
                   "id": "#c7777b03-6a56-4dd6-ae06-2f3f03df1da4",
-                  "weight": 1,
+                  "weight": 0.5436241610738255,
                   "children": [
                     {
                       "type": "tab",
@@ -1076,20 +1088,17 @@
       "selectionFront": {},
       "selectionBack": {
         "0": {
-          "1": {
-            "0": {
-              "4": {},
-              "$selected": true
-            }
+          "2": {
+            "$selected": true
           }
         }
       },
       "transform": {
         "translate": {
-          "x": -211.81512890094922,
-          "y": -129.38545906829444
+          "x": -256.9307633908378,
+          "y": -138.51869707199938
         },
-        "scale": 0.5
+        "scale": 0.67
       },
       "timeline": {
         "isEditorActive": false,
@@ -1136,13 +1145,19 @@
     },
     "[JC1060P470C.eez-project]:/userPages/2[flow-state]": {
       "selectionFront": {},
-      "selectionBack": {},
+      "selectionBack": {
+        "0": {
+          "1": {
+            "$selected": true
+          }
+        }
+      },
       "transform": {
         "translate": {
-          "x": -512,
-          "y": -300
+          "x": -446.20896733862446,
+          "y": -164.67942834528287
         },
-        "scale": 0.5
+        "scale": 0.67
       },
       "timeline": {
         "isEditorActive": false,
@@ -1153,13 +1168,27 @@
     },
     "[JC1060P470C.eez-project]:/userPages/1[flow-state]": {
       "selectionFront": {},
-      "selectionBack": {},
+      "selectionBack": {
+        "0": {
+          "2": {
+            "4": {
+              "0": {},
+              "3": {}
+            },
+            "5": {
+              "1": {
+                "$selected": true
+              }
+            }
+          }
+        }
+      },
       "transform": {
         "translate": {
-          "x": -512,
-          "y": -300
+          "x": -321.7273968253915,
+          "y": -165.13923593073537
         },
-        "scale": 0.5
+        "scale": 0.67
       },
       "timeline": {
         "isEditorActive": false,
@@ -1212,11 +1241,12 @@
   "lvglPart": "MAIN",
   "lvglState": "DEFAULT",
   "lvglExpandedPropertiesGroup": [
-    "MISCELLANEOUS"
+    "BORDER",
+    "TEXT"
   ],
   "showInactiveFlowsInDebugger": true,
   "globalFlowZoom": true,
-  "flowZoom": 0.5,
+  "flowZoom": 0.67,
   "implementationLanguage": "C",
-  "openDialogDefaultPath": "C:\\Users\\skyki\\Downloads\\play-button (1).png"
+  "openDialogDefaultPath": "C:\\Users\\skyki\\Downloads\\actions-danger-svgrepo-com (1).png"
 }
